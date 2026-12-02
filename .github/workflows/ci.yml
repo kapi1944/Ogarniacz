@@ -83,6 +83,25 @@ jobs:
       - name: Testy diagnostyki aktualizacji Windows
         # Testy uruchamiają tę samą logikę, którą wykorzystuje okno aktualizatora.
         run: dotnet run --project windows/TestyAktualizacji/TestyAktualizacji.csproj -c Release
+      - name: Sprawdź odmowę pakowania podpisanej aplikacji bez certyfikatu
+        shell: pwsh
+        env:
+          WINDOWS_SIGN_SUBJECT: CN=Test Authenticode
+          WINDOWS_AUTHENTICODE_CERT_SHA256: '0000000000000000000000000000000000000000000000000000000000000000'
+          WINDOWS_SIGN_TIMESTAMP: https://timestamp.example.invalid
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $katalog = Join-Path $env:RUNNER_TEMP 'test-pakowania-authenticode'
+          $log = & dotnet publish windows/Ogarniacz.Desktop/Ogarniacz.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PodpiszAuthenticode=true -o $katalog 2>&1
+          $kod = $LASTEXITCODE
+          $log | Write-Host
+          if ($kod -eq 0 -or ($log | Out-String) -notmatch 'Brak jednoznacznego certyfikatu') {
+            throw 'Oczekiwano odmowy podpisania biblioteki przed spakowaniem .NET.'
+          }
+          if (Test-Path -LiteralPath (Join-Path $katalog 'Ogarniacz.Desktop.exe')) {
+            throw 'Pakiet .NET powstał pomimo braku podpisu biblioteki.'
+          }
+          exit 0
       - name: Zainstaluj narzędzie Inno Setup
         shell: pwsh
         run: choco install innosetup --yes --no-progress
