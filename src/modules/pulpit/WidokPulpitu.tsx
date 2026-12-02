@@ -141,7 +141,7 @@ export function WidokPulpitu() {
   const [pokazWiecejAlertow, ustawPokazWiecejAlertow] = useState(false)
   const [filtrKafelkow, ustawFiltrKafelkow] = useState<'wszystkie' | 'zadania' | 'pilne'>('wszystkie')
   const nawiguj = useNavigate()
-  const { ustawienia, zapiszUstawienia, otworzSzybkieDodawanie, otworzSzybkieDodawanieZDanymi } = useAplikacja()
+  const { ustawienia, zapiszUstawienia, otworzSzybkieDodawanie, otworzSzybkieDodawanieZDanymi, moze } = useAplikacja()
   const { dane: cele } = useRepozytorium('cele')
   const { dane: terminyWaznosci } = useRepozytorium('terminyWaznosci')
   const { dane: platnosciStale } = useRepozytorium('platnosciStale')
@@ -250,7 +250,12 @@ export function WidokPulpitu() {
 
   return <div className="widok widok-pulpitu">
     <div className="pulpit-sekcja--naglowek"><NaglowekWidoku tytul="Pulpit" opis="Najważniejsze sprawy wymagające Twojej uwagi." akcje={<><Link className="przycisk przycisk--drugorzedny" to="/dzisiaj">Przejdź do Dzisiaj</Link><button type="button" className="przycisk przycisk--glowny" onClick={otworzSzybkieDodawanie}><Plus aria-hidden="true" />Dodaj</button></>} /></div>
-    <OsCzasu data={data} zmienDate={zmienDatePulpitu} harmonogram={harmonogram} zakresSnu={{ od: ustawienia.harmonogram.poczatekSnu, do: ustawienia.harmonogram.koniecSnu, skala: ustawienia.harmonogram.skalaSnuNaOsi }} elementy={elementyOsi} zezwalajNaPelnaDostepnosc={ustawienia.harmonogram.zezwalajNaPelnaDostepnoscDojazdu} edytujHarmonogram={() => ustawEdycjeHarmonogramu(true)} przelaczDostepnosc={przelaczDostepnosc} usunWyjatek={usunWyjatek} otworzElement={(element) => { if (element.referencjaZrodla) nawiguj(adresReferencjiZrodla(element.referencjaZrodla, element.data)) }} />
+    <OsCzasu data={data} zmienDate={zmienDatePulpitu} harmonogram={harmonogram}
+      dostepDoUstawien={moze('ustawienia', 'odczyt')}
+      zakresSnu={{ od: ustawienia.harmonogram.poczatekSnu, do: ustawienia.harmonogram.koniecSnu, skala: ustawienia.harmonogram.skalaSnuNaOsi }}
+      elementy={elementyOsi} zezwalajNaPelnaDostepnosc={ustawienia.harmonogram.zezwalajNaPelnaDostepnoscDojazdu}
+      edytujHarmonogram={() => ustawEdycjeHarmonogramu(true)} przelaczDostepnosc={przelaczDostepnosc} usunWyjatek={usunWyjatek}
+      otworzElement={(element) => { if (element.referencjaZrodla) nawiguj(adresReferencjiZrodla(element.referencjaZrodla, element.data)) }} />
     {(komunikat || bladModuluDnia) && <div className="pulpit-sekcja--komunikaty">
       {komunikat && <Komunikat typ="sukces">{komunikat}</Komunikat>}
       {bladModuluDnia && <Komunikat typ="blad">Nie udało się pobrać części danych modułowych. Pozostałe elementy Pulpitu nadal działają.</Komunikat>}

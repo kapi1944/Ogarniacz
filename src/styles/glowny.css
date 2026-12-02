@@ -328,7 +328,62 @@ svg { width: 19px; height: 19px; flex: 0 0 auto; }
 .podsumowanie-harmonogramu svg { width: 16px; }
 .os-czasu-przewijana { min-width: 0; max-width: 100%; max-height: 28rem; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .os-czasu-przewijana:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
-.os-czasu { position: relative; min-width: 820px; height: 205px; margin: 6px 8px 0; }
+.os-czasu { min-width: 820px; margin: 6px 8px 0; }
+.os-czasu__harmonogram { position: relative; }
+.pas-rytmu-dnia {
+  position: relative;
+  height: 54px;
+  border-bottom: 1px solid var(--obramowanie);
+}
+.ikona-rytmu { width: 1.15rem; height: 1.15rem; flex: none; }
+.ikona-rytmu--sen { color: color-mix(in srgb, var(--modul-wizyta) 76%, var(--tekst)); }
+.ikona-rytmu--pobudka { color: var(--ostrzezenie); }
+.pas-rytmu-dnia__punkt { position: absolute; bottom: 0; width: 2px; height: 5px; background: currentColor; transform: translateX(-50%); }
+.pas-rytmu-dnia__przycisk {
+  position: absolute;
+  top: 3px;
+  display: grid;
+  width: var(--szerokosc-znacznika-rytmu);
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  color: var(--tekst);
+  background: var(--panel);
+  border: 1px solid var(--obramowanie);
+  border-radius: var(--ui-timeline-radius);
+  transform: translateX(-50%);
+  touch-action: manipulation;
+}
+.pas-rytmu-dnia__przycisk:hover,
+.pas-rytmu-dnia__przycisk[aria-expanded="true"] { border-color: var(--akcent); }
+.pas-rytmu-dnia__przycisk:focus-visible { z-index: 1; outline: 2px solid var(--ui-focus); outline-offset: -2px; }
+.pas-rytmu-dnia__przycisk--grupa { display: flex; align-items: flex-end; justify-content: center; gap: 2px; padding-bottom: 7px; }
+.pas-rytmu-dnia__przycisk--grupa .ikona-rytmu { width: 14px; height: 14px; }
+.pas-rytmu-dnia__licznik {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 1rem;
+  padding-inline: 2px;
+  color: var(--tekst);
+  background: var(--panel-2);
+  border-radius: 999px;
+  font-size: .68rem;
+  font-weight: 700;
+}
+.szczegoly-rytmu-dnia {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--obramowanie);
+  border-radius: var(--ui-timeline-radius);
+}
+.szczegoly-rytmu-dnia > .naglowek-karty { width: 100%; margin: 0; }
+.szczegoly-rytmu-dnia h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.szczegoly-rytmu-dnia p { margin: 0; }
+.szczegoly-rytmu-dnia__akcje { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .os-czasu__aktywny { position: absolute; top: 16px; bottom: 28px; background: color-mix(in srgb, var(--akcent) 7%, transparent); border-inline: 1px dashed color-mix(in srgb, var(--akcent) 35%, transparent); }
 .os-czasu__linia { position: absolute; top: 88px; right: 0; left: 0; height: 5px; background: var(--obramowanie-mocne); border-radius: 999px; }
 .os-czasu__pas { position: absolute; top: 64px; z-index: 2; display: flex; height: 25px; align-items: center; justify-content: center; padding: 2px 4px; overflow: hidden; color: #fff; border-radius: 6px 6px 2px 2px; box-shadow: 0 2px 7px rgb(0 0 0 / 12%); text-align: center; }
@@ -2144,7 +2199,7 @@ input[type="radio"] {
   .pulpit-sekcja--szybkie-akcje .przycisk { justify-content: center; min-height: 48px; padding-inline: 8px; font-size: .76rem; }
 
   .os-czasu-przewijana { margin-inline: -8px; padding: 0 28px 8px; }
-  .os-czasu { min-width: 700px; height: 218px; }
+  .os-czasu { min-width: 700px; }
   .os-czasu__pas { min-height: 40px; touch-action: manipulation; }
   .os-czasu__pas--praca { min-height: 44px; }
   .os-czasu__teraz { width: 3px; }

@@ -13,6 +13,7 @@ vi.mock('../../app/KontekstAplikacji', async () => {
       zapiszUstawienia: vi.fn(),
       otworzSzybkieDodawanie: vi.fn(),
       otworzSzybkieDodawanieZDanymi: vi.fn(),
+      moze: () => true,
     }),
   }
 })
