@@ -1,6 +1,7 @@
 import { czyBiezacyDostep, zakresDanychZdrowotnych } from '../services/UprawnieniaService'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { pobierzSygnalProfilu } from '../data/ProfileLokalne'
 import { useRepozytorium } from '../hooks/useRepozytorium'
 import { aktywnePrzypomnienia } from '../services/PrzypomnieniaService'
 import { platforma } from '../platform/platforma'
@@ -46,6 +47,7 @@ export function SilnikPrzypomnien({ bezKomunikatow = false }: { bezKomunikatow?:
 
   useEffect(() => {
     let anulowano = false
+    const sygnalProfilu = pobierzSygnalProfilu()
     const dostarcz = async () => {
       if (gotowyDostep === false || anulowano) return
       const teraz = new Date()
@@ -60,7 +62,8 @@ export function SilnikPrzypomnien({ bezKomunikatow = false }: { bezKomunikatow?:
         }
       }
 
-      for (const element of aktywnePrzypomnienia(uzgodnione, new Date()).filter((przypomnienie) => przypomnienie.stan === 'nowe' || przypomnienie.dawkaLeku && przypomnienie.stan === 'odroczone')) {
+      for (let element of aktywnePrzypomnienia(uzgodnione, new Date()).filter((przypomnienie) =>
+        przypomnienie.stan === 'nowe' || (przypomnienie.stan === 'odroczone' && !przypomnienie.echoPoPracy))) {
         if (anulowano) return
         if (element.echoPoPracy) {
           if (await oznaczStanPodsumowaniaPoPracy(element.id, 'dostarczone', new Date())) {
@@ -75,13 +78,22 @@ export function SilnikPrzypomnien({ bezKomunikatow = false }: { bezKomunikatow?:
         if (platforma.natywna || !ustawienia.powiadomienia || bezKomunikatow) continue
         if (element.dawkaLeku) {
           try { await sprawdzAlarmDawki(element.id, element.dawkaLeku.wersjaStanu) } catch { continue }
+        } else {
+          if (sygnalProfilu.aborted) return
+          const aktualne = await repozytorium.pobierz(element.id)
+          if (anulowano || sygnalProfilu.aborted) return
+          if (!aktualne || aktualne.dawkaLeku || aktualne.echoPoPracy || aktualne.updatedAt !== element.updatedAt
+            || aktualne.stan !== element.stan || aktualne.czas !== element.czas || aktualne.odroczoneDo !== element.odroczoneDo) continue
+          element = aktualne
         }
         const pokazano = await platforma.powiadomienia.pokaz({
           tytul: 'Ogarniacz',
           tresc: ustawienia.ukrywajSzczegolyZdrowotneWPowiadomieniach && ['leki', 'wizyty', 'skierowania', 'zdrowie'].includes(element.zrodlo?.typ ?? '') ? 'Przypomnienie dotyczące zdrowia' : element.tytul,
           sciezka: element.dawkaLeku ? sciezkaAlarmuDawki(element) : sciezkaDlaSourceRef(element.zrodlo, element.id),
         })
-        if (pokazano && !anulowano) await oznaczDostarczeniePrzypomnienia(element)
+        // Wznowienie może przerwać przebieg, gdy adapter już wyświetla powiadomienie.
+        // Zapis sprawdza aktualny rekord, a kolejny przebieg czeka w kolejce.
+        if (pokazano && (element.dawkaLeku ? !anulowano : !sygnalProfilu.aborted)) await oznaczDostarczeniePrzypomnienia(element)
       }
     }
     kolejka.current = kolejka.current.then(dostarcz).then(() => { if (!anulowano) ustawBlad('') }).catch(() => {
