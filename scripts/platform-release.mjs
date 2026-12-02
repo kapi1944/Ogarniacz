@@ -6,7 +6,7 @@ import { przygotujWydanie } from './android-release-przygotowanie.mjs'
 import { klasyfikujOdPunktow } from './publikacja-klasyfikacja.mjs'
 import { obliczKodWersji, wymagajOficjalnejPublikacji } from './android-wspolne.mjs'
 import { zapewnijRelease, sprawdzPublikacje } from './android-release-publikacja.mjs'
-import { etapy, nazwyEtapu, skrot, sprawdzBramke, sprawdzEtap, sprawdzStan, sprawdzWersjePakietow, sprawdzZestaw, utworzPotwierdzenie, znajdzWydanie } from './platform-release-wspolne.mjs'
+import { etapy, nazwyEtapu, skrot, sprawdzBramke, sprawdzEtap, sprawdzStan, sprawdzWersjePakietow, sprawdzOdbiorWindows, sprawdzZestaw, utworzPotwierdzenie, znajdzWydanie } from './platform-release-wspolne.mjs'
 
 const git = (...argumenty) => execFileSync('git', argumenty, { encoding: 'utf8' }).trim()
 const json = (sciezka) => JSON.parse(readFileSync(sciezka, 'utf8'))
@@ -64,6 +64,8 @@ async function przygotuj() {
   if (!/^[a-f0-9]{40}$/.test(zrodlo)) throw new Error('Nieprawidłowy SHA źródłowy.')
   const automatyczna = process.env.AUTOMATYCZNA === 'true'
   const tylkoKontrola = process.env.VERIFY_ONLY === 'true'
+  const kandydatWindows = process.env.KANDYDAT_WINDOWS === 'true'
+  const podpisaneWindows = process.env.WINDOWS_AUTHENTICODE_SIGNED === 'true'
   if (automatyczna && process.env.AUTO_PUBLISH_ENABLED !== 'true') throw new Error('Automatyczna publikacja jest wyłączona.')
   let stan
   if (wznowienie) {
@@ -90,7 +92,7 @@ async function przygotuj() {
     const rezerwacja = git('log', 'origin/main', '--format=%H', '--grep=^Przygotuj wydanie platform ', '-1')
     if (rezerwacja && stanZCommita(rezerwacja)?.wersja !== tag.slice(1)) throw new Error('Istnieje niezakończone wydanie; użyj resume_version.')
     const kanaly = klasyfikujOdPunktow({ cel: zrodlo, android: tag, raspberry: tag })
-    if (!kanaly.android && !kanaly.raspberry) { wynik('aktywne', 'false'); return }
+    if (!kanaly.android && !kanaly.raspberry && !kandydatWindows) { wynik('aktywne', 'false'); return }
     git('checkout', '--detach', zrodlo)
     const pakiet = json('package.json'), lock = json('package-lock.json')
     sprawdzWersjePakietow(pakiet, lock)
@@ -105,7 +107,8 @@ async function przygotuj() {
     git('config', 'user.name', 'github-actions[bot]')
     git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com')
     git('add', 'package.json', 'package-lock.json')
-    git('commit', '--allow-empty', '-m', `Przygotuj wydanie platform ${nowe.wersja}\n\nWydanie-Zrodlo: ${zrodlo}\nWydanie-CI: ${ci.id}`)
+    const trybWindows = kandydatWindows ? '\nWydanie-Windows-Authenticode: true' : ''
+    git('commit', '--allow-empty', '-m', `Przygotuj wydanie platform ${nowe.wersja}\n\nWydanie-Zrodlo: ${zrodlo}\nWydanie-CI: ${ci.id}${trybWindows}`)
     if (git('ls-remote', 'origin', 'refs/heads/main').split(/\s/)[0] !== zrodlo) throw new Error('main zmienił się przed zapisem wersji.')
     git('push', 'origin', 'HEAD:refs/heads/main')
     stan = stanZCommita(git('rev-parse', 'HEAD'))
@@ -114,6 +117,10 @@ async function przygotuj() {
   if (tylkoKontrola) {
     console.log(JSON.stringify({ tryb: 'kontrola istniejącej wersji', ...stan, zapis: false }))
     wynik('aktywne', 'false'); return
+  }
+  const rezerwacjaPodpisana = /^Wydanie-Windows-Authenticode: true$/m.test(git('show', '-s', '--format=%B', stan.sha))
+  if (rezerwacjaPodpisana !== podpisaneWindows) {
+    throw new Error('Tryb Authenticode nie odpowiada rezerwacji wydania Windows.')
   }
   const publiczne = await wydanieDlaTagu(`v${stan.wersja}`)
   // Publiczne wydanie można tylko sprawdzić i ponowić zatwierdzenie kanału.
@@ -155,7 +162,8 @@ function weryfikatory(katalog) {
 
 async function odtworz(stan, etap, katalog) {
   mkdirSync(katalog, { recursive: true })
-  const nazwa = `wydanie-${stan.wersja}-${stan.sha}-${etap}`
+  const podpisaneWindows = etap === 'windows' && process.env.WINDOWS_AUTHENTICODE_SIGNED === 'true'
+  const nazwa = `wydanie-${stan.wersja}-${stan.sha}-${etap}` + (podpisaneWindows ? '-authenticode' : '')
   const archiwa = (await api(`actions/artifacts?name=${encodeURIComponent(nazwa)}&per_page=100`)).artifacts
   const archiwum = archiwa.find((wpis) => !wpis.expired)
   if (archiwum) {
@@ -182,6 +190,10 @@ async function publikuj(stan, katalog) {
   wymagajOficjalnejPublikacji()
   await potwierdzCi(stan)
   const pliki = new Map(etapy.flatMap((etap) => [...plikiEtapu(stan, etap, katalog)]))
+  if (process.env.WINDOWS_AUTHENTICODE_SIGNED === 'true') {
+    sprawdzOdbiorWindows(pliki.get(nazwyEtapu(stan.wersja, 'windows')[0]),
+      process.env.ZWERYFIKOWANY_WINDOWS_SHA256, process.env.ODEBRANY_WINDOWS_SHA256)
+  }
   const sumy = [...pliki].map(([nazwa, dane]) => `${skrot(dane)}  ${nazwa}\n`).join('')
   pliki.set('SHA256SUMS.txt', Buffer.from(sumy))
   pliki.set('wydanie.json', Buffer.from(`${JSON.stringify(stan, null, 2)}\n`))

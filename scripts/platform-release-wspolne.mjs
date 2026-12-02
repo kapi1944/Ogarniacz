@@ -84,6 +84,13 @@ export async function sprawdzEtap(stan, etap, pliki, { sprawdzApk, sprawdzPaczki
   }
 }
 
+export function sprawdzOdbiorWindows(instalator, zweryfikowany, odebrany) {
+  if (!/^[a-f0-9]{64}$/.test(zweryfikowany) || !/^[a-f0-9]{64}$/i.test(odebrany ?? '') ||
+      zweryfikowany !== odebrany.toLowerCase() || zweryfikowany !== skrot(instalator)) {
+    throw new Error('Odbiór Windows nie potwierdza SHA-256 publikowanego instalatora.')
+  }
+}
+
 export async function sprawdzZestaw(stan, pliki, weryfikatory) {
   for (const etap of etapy) await sprawdzEtap(stan, etap, pliki, weryfikatory)
   const sumy = etapy.flatMap((etap) => [...nazwyEtapu(stan.wersja, etap), `${etap}.json`])

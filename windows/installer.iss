@@ -3,6 +3,11 @@
 #endif
 #define MyAppName "Ogarniacz"
 [Setup]
+#ifdef KatalogDeinstalatora
+SignTool=Ogarniacz
+SignedUninstaller=yes
+SignedUninstallerDir={#KatalogDeinstalatora}
+#endif
 AppId={{5C14B35A-38BC-461F-8798-507EA25A4496}
 AppName={#MyAppName}
 AppVersion={#AppVersion}

@@ -12,4 +12,11 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
   </ItemGroup>
+  <Target Name="PodpiszPakietAuthenticode" BeforeTargets="GenerateSingleFileBundle"
+          DependsOnTargets="PrepareForBundle" Condition="'$(PodpiszAuthenticode)' == 'true'">
+    <WriteLinesToFile File="$(IntermediateOutputPath)pliki-authenticode.txt"
+                      Lines="@(FilesToBundle->'%(FullPath)')" Overwrite="true" Encoding="UTF-8" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="pwsh -NoProfile -NonInteractive -File &quot;$(MSBuildProjectDirectory)/../authenticode.ps1&quot; -Tryb Pakiet -Sciezka &quot;$(IntermediateOutputPath)pliki-authenticode.txt&quot;" />
+  </Target>
 </Project>

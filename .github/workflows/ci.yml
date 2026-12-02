@@ -83,32 +83,18 @@ jobs:
       - name: Testy diagnostyki aktualizacji Windows
         # Testy uruchamiają tę samą logikę, którą wykorzystuje okno aktualizatora.
         run: dotnet run --project windows/TestyAktualizacji/TestyAktualizacji.csproj -c Release
-      - name: Zbuduj natywną aplikację Windows
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $version = node -p "require('./package.json').version"
-          dotnet publish windows/Ogarniacz.Desktop/Ogarniacz.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$version -o artifacts/windows/app
-          if ($LASTEXITCODE -ne 0) { throw 'dotnet publish nie powiódł się' }
       - name: Zainstaluj narzędzie Inno Setup
         shell: pwsh
         run: choco install innosetup --yes --no-progress
-      - name: Zbuduj i sprawdź instalator EXE
+      - name: Zbuduj i sprawdź instalator bez certyfikatu
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          $version = node -p "require('./package.json').version"
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) { throw 'Brak ISCC.exe po instalacji Inno Setup' }
-          & $iscc "/DAppVersion=$version" 'windows/installer.iss'
-          if ($LASTEXITCODE -ne 0) { throw 'Budowanie instalatora nie powiodło się' }
-          $installer = "artifacts/windows/Ogarniacz-$version-Setup.exe"
-          if (-not (Test-Path $installer)) { throw 'Brak instalatora Windows' }
-          $sha = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$sha  Ogarniacz-$version-Setup.exe" | Set-Content -Encoding ascii "$installer.sha256"
+          $wersja = node -p "require('./package.json').version"
+          ./windows/spakuj.ps1 -Wersja $wersja
+          ./windows/authenticode.test.ps1 -NiepodpisanyInstalator "artifacts/windows/Ogarniacz-$wersja-Setup.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-installer-${{ github.sha }}
+          name: windows-testowy-bez-authenticode-${{ github.sha }}
           path: |
             artifacts/windows/Ogarniacz-*-Setup.exe
             artifacts/windows/Ogarniacz-*-Setup.exe.sha256
