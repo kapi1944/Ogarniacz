@@ -27,6 +27,7 @@ export function PlanWybranegoDnia({ data, zamknij }: { data: string; zamknij: (p
     {plan.daneDnia?.blad && <Komunikat typ="blad">Nie udało się pobrać części danych dnia.</Komunikat>}
     {!plan.daneDnia && <p role="status">Ładowanie planu dnia…</p>}
     <OsCzasu data={data} harmonogram={plan.harmonogram}
+      dostepDoUstawien={moze('ustawienia', 'odczyt')}
       zakresSnu={{ od: ustawienia.harmonogram.poczatekSnu, do: ustawienia.harmonogram.koniecSnu, skala: ustawienia.harmonogram.skalaSnuNaOsi }}
       elementy={plan.elementyOsi} zezwalajNaPelnaDostepnosc={ustawienia.harmonogram.zezwalajNaPelnaDostepnoscDojazdu}
       edytujHarmonogram={() => plan.ustawEdycjeHarmonogramu(true)} przelaczDostepnosc={plan.przelaczDostepnosc} usunWyjatek={plan.usunWyjatek} otworzElement={otworzElement} />

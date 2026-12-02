@@ -8,6 +8,7 @@ import type {
   ZakresSnuDnia,
 } from './logikaOsiCzasu'
 import { NawigatorDnia } from './NawigatorDnia'
+import { RytmDnia } from './RytmDnia'
 import { etykietaStatusuElementu } from './logikaDniaPulpitu'
 import { rozmiescZnaczniki } from './rozmieszczenieZnacznikow'
 import {
@@ -51,6 +52,7 @@ export function OsCzasu({
   usunWyjatek,
   otworzElement,
   zmienDate,
+  dostepDoUstawien,
 }: {
   data: string
   harmonogram: HarmonogramDnia
@@ -62,6 +64,7 @@ export function OsCzasu({
   usunWyjatek: () => void
   otworzElement: (element: ElementOgarniacza) => void
   zmienDate?: (data: string) => void
+  dostepDoUstawien: boolean
 }) {
   const [teraz, ustawTeraz] = useState(new Date())
   const [wybranyElementOsi, ustawWybranyElementOsi] = useState<string | null>(null)
@@ -140,8 +143,8 @@ export function OsCzasu({
         )}
       </div>
 
-      <div className="os-czasu-przewijana" role="region" aria-label="Oś czasu doby z harmonogramem i wydarzeniami" tabIndex={0}>
-        <div className="os-czasu" style={{ height: wysokosc }} aria-label={`Oś czasu dla ${data}`}>
+      <RytmDnia data={data} zakresSnu={zakresSnu} dostepDoUstawien={dostepDoUstawien}>
+        <div className="os-czasu__harmonogram" style={{ height: wysokosc }}>
           <div
             className="os-czasu__aktywny"
             style={{
@@ -220,7 +223,7 @@ export function OsCzasu({
             </div>
           )}
         </div>
-      </div>
+      </RytmDnia>
 
       {wybranyPrzedzial && <p className="os-czasu__szczegoly" role="status">{wybranyPrzedzial.etykieta}: {wybranyPrzedzial.od}–{wybranyPrzedzial.do}</p>}
       {harmonogram.pracuje
