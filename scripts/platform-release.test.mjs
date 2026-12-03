@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { zapewnijRelease } from './android-release-publikacja.mjs'
 import { uruchom } from './platform-release.mjs'
-import { etapy, nazwyEtapu, skrot, sprawdzBramke, sprawdzZestaw, sprawdzWersjePakietow, utworzPotwierdzenie } from './platform-release-wspolne.mjs'
+import { etapy, nazwyEtapu, skrot, sprawdzBramke, sprawdzOdbiorWindows, sprawdzZestaw, sprawdzWersjePakietow, utworzPotwierdzenie } from './platform-release-wspolne.mjs'
 
 afterEach(() => mock.restoreAll())
 const stan = { wersja: '1.1.2', sha: 'b'.repeat(40), zrodlo: 'a'.repeat(40), ci: '123' }
@@ -64,6 +64,15 @@ function publikacja(pliki, serwer, dodatkowe = {}) {
   return zapewnijRelease({ repozytorium: 'test/Ogarniacz', token: 'test', stan, manifest: JSON.parse(pliki.get('latest.json')),
     pliki: [...pliki], weryfikatory, potwierdzMain: async () => {}, pobierz: serwer.pobierz, ...dodatkowe })
 }
+
+test('odbiór wiąże podpisany artefakt z dokładnymi bajtami przyszłej publikacji', () => {
+  const instalator = Buffer.from('odebrany instalator')
+  const suma = skrot(instalator)
+  assert.doesNotThrow(() => sprawdzOdbiorWindows(instalator, suma, suma.toUpperCase()))
+  assert.throws(() => sprawdzOdbiorWindows(instalator, suma, ''), /Odbiór Windows/)
+  assert.throws(() => sprawdzOdbiorWindows(instalator, '0'.repeat(64), suma), /Odbiór Windows/)
+  assert.throws(() => sprawdzOdbiorWindows(Buffer.from('inny instalator'), suma, suma), /Odbiór Windows/)
+})
 
 test('brak instalatora Windows blokuje wydanie przed utworzeniem draftu', async () => {
   const pliki = zestaw(), serwer = github(pliki)
@@ -212,6 +221,26 @@ test('rzeczywisty Git: zmiana tylko Raspberry tworzy wspólną wersję, powtórn
   })
 })
 
+test('podpisana rezerwacja pozwala na odbiór przed aktywacją i blokuje wznowienie bez Authenticode', async () => {
+  await wRepozytorium(async ({ git, wyjscie }) => {
+    process.env.KANDYDAT_WINDOWS = 'true'
+    process.env.WINDOWS_AUTHENTICODE_SIGNED = 'true'
+    await uruchom(['przygotuj'])
+    const commit = git('rev-parse', 'HEAD')
+    assert.match(git('show', '-s', '--format=%B', commit), /Wydanie-Windows-Authenticode: true/)
+    assert.equal(git('tag', '--list'), 'v1.1.1')
+    assert.match(readFileSync(wyjscie, 'utf8'), /aktywne=true/)
+
+    process.env.KANDYDAT_WINDOWS = 'false'
+    process.env.RESUME_VERSION = '1.1.2'
+    process.env.WINDOWS_AUTHENTICODE_SIGNED = 'false'
+    await assert.rejects(uruchom(['przygotuj']), /Tryb Authenticode nie odpowiada rezerwacji/)
+    process.env.WINDOWS_AUTHENTICODE_SIGNED = 'true'
+    await uruchom(['przygotuj'])
+    assert.equal(git('rev-parse', 'origin/main'), commit)
+  })
+})
+
 test('wznowienie odtwarza Windows z draftu bez buildu, niezgodne pobrane bajty zatrzymują etap', async () => {
   await wRepozytorium(async ({ wyjscie }) => {
     await uruchom(['przygotuj'])
@@ -290,11 +319,16 @@ test('tryb kontroli wyznacza wspólną wersję bez commita, tagu i publikacji', 
 
 test('workflow łączy wszystkie platformy przed publikacją i osobno zatwierdza kanał', () => {
   const workflow = readFileSync('.github/workflows/android-release.yml', 'utf8')
-  assert.match(workflow, /needs: \[przygotowanie, android, windows, web, raspberry\]/)
+  assert.match(workflow, /needs: \[przygotowanie, android, windows, web, raspberry, kontrola_podpisu_windows\]/)
   assert.match(workflow, /needs: \[przygotowanie, publikacja\]/)
   assert.match(workflow, /group: android-production-release/)
   assert.doesNotMatch(workflow, /--publish-existing|continue-on-error/)
-  const auto = readFileSync('.github/workflows/auto-publish.yml', 'utf8')
+  // Sprzątanie sesji CKA musi działać po każdej awarii podpisywanego builda, nie tylko w trybie kandydata.
+  const sprzatanie = workflow.match(/- name: Wyładuj certyfikat[^\r\n]*\r?\n\s+if: ([^\r\n]+)/)?.[1] ?? ''
+  assert.match(sprzatanie, /^always\(\)/)
+  assert.match(sprzatanie, /WINDOWS_AUTHENTICODE_SIGNED == 'true'/)
+  assert.doesNotMatch(sprzatanie, /kandydat_windows/)
+  const auto =readFileSync('.github/workflows/auto-publish.yml', 'utf8')
   assert.match(auto, /vars.AUTO_PUBLISH_ENABLED == 'true'/)
   assert.match(auto, /source_sha="\$ODBIORCA_SHA"/)
   const wznowienie = readFileSync('.github/workflows/android-release-resume.yml', 'utf8')

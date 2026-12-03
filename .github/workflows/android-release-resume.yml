@@ -6,6 +6,9 @@ on:
         description: Zapisana wersja X.Y.Z (bez podbijania numeru)
         required: true
         type: string
+      odebrany_windows_sha256:
+        description: SHA-256 po odbiorze podpisanego instalatora Windows
+        type: string
 permissions:
   contents: read
   actions: write
@@ -18,7 +21,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WERSJA: ${{ inputs.resume_version }}
+          ODEBRANY_SHA256: ${{ inputs.odebrany_windows_sha256 }}
         run: |
           set -euo pipefail
           [[ "$WERSJA" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          gh workflow run android-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f resume_version="$WERSJA" -f verify_only=false
+          gh workflow run android-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f resume_version="$WERSJA" -f verify_only=false -f odebrany_windows_sha256="$ODEBRANY_SHA256"

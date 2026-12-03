@@ -104,6 +104,8 @@ Testy skryptów nie potwierdzają produkcyjnego podpisania ani instalacji na urz
 
 ## Windows
 
+[Podpisy Authenticode i odbiór na czystym Windows 11](WINDOWS_AUTHENTICODE.md).
+
 Instalator Windows to natywna powłoka WebView2 obsługująca PWA hostowane przez produkcyjny serwer HTTPS; **nie kopiuje** IndexedDB przeglądarki Edge ani danych Androida. Przy pierwszym uruchomieniu podaj pełen adres HTTPS serwera Ogarniacza, np. Tailscale Serve. Do pierwszej instalacji PWA i zalogowania wymagany jest dostęp do tego adresu; po poprawnym zapisaniu offline shell aplikacji może być dostępny przez service worker. WebView2 wymaga Microsoft Edge WebView2 Runtime. Aplikacja Windows używa trwałego profilu `%LOCALAPPDATA%/Ogarniacz/Desktop/WebView2`, który nie jest usuwany przy aktualizacji instalatora.
 
 Zmiana adresu serwera oznacza zmianę źródła danych w IndexedDB; przed zmianą wykonaj kopię danych w aplikacji. Element `Adres serwera…` w menu pozwala świadomie zmienić serwer. `Sprawdź nową wersję instalatora` porównuje wersję z publicznym GitHub Release i otwiera pobranie po zgodzie użytkownika. Nie instaluje niepodpisanego EXE bez pytania. Bez certyfikatu Authenticode Windows może pokazać ostrzeżenie SmartScreen — nie wyłączaj weryfikacji systemowej.

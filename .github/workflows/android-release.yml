@@ -24,6 +24,13 @@ on:
       resume_version:
         description: Wznów zapisaną wersję X.Y.Z bez kolejnego numeru
         type: string
+      kandydat_windows:
+        description: Zbuduj podpisany instalator do odbioru, bez publikacji
+        type: boolean
+        default: false
+      odebrany_windows_sha256:
+        description: SHA-256 podpisanego instalatora odebranego na Windows 11
+        type: string
 permissions:
   contents: write
   actions: read
@@ -33,6 +40,7 @@ concurrency:
 env:
   GITHUB_TOKEN: ${{ github.token }}
   GH_TOKEN: ${{ github.token }}
+  WINDOWS_AUTHENTICODE_SIGNED: ${{ inputs.kandydat_windows || vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true' }}
 jobs:
   przygotowanie:
     timeout-minutes: 10
@@ -51,6 +59,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Sprawdź sposób odbioru Windows
+        env:
+          KANDYDAT: ${{ inputs.kandydat_windows }}
+          KONTROLA: ${{ inputs.verify_only }}
+          AUTOMATYCZNA: ${{ inputs.automatyczna }}
+          ODEBRANY_SHA256: ${{ inputs.odebrany_windows_sha256 }}
+          WZNOWIENIE: ${{ inputs.resume_version }}
+        run: |
+          set -euo pipefail
+          if [[ "$KANDYDAT" == true ]]; then
+            [[ "$KONTROLA" != true && "$AUTOMATYCZNA" != true ]] ||
+              { echo 'Kandydat Windows wymaga ręcznego uruchomienia z verify_only=false.' >&2; exit 1; }
+          elif [[ "$WINDOWS_AUTHENTICODE_SIGNED" == true && "$KONTROLA" != true ]]; then
+            [[ "$AUTOMATYCZNA" != true && -n "$WZNOWIENIE" && "$ODEBRANY_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] ||
+              { echo 'Wznów odebraną wersję i podaj SHA-256 instalatora Windows.' >&2; exit 1; }
+          fi
       - name: Potwierdź zielone CI i zapisz wspólną wersję
         id: stan
         env:
@@ -60,10 +84,11 @@ jobs:
           AUTO_PUBLISH_ENABLED: ${{ vars.AUTO_PUBLISH_ENABLED }}
           RESUME_VERSION: ${{ inputs.resume_version }}
           VERIFY_ONLY: ${{ inputs.verify_only }}
+          KANDYDAT_WINDOWS: ${{ inputs.kandydat_windows }}
         run: node scripts/platform-release.mjs przygotuj
   android:
     needs: przygotowanie
-    if: needs.przygotowanie.outputs.aktywne == 'true'
+    if: needs.przygotowanie.outputs.aktywne == 'true' && !inputs.kandydat_windows
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: android-production
@@ -137,61 +162,120 @@ jobs:
         if: always()
         run: rm -f android/keystore.properties "$RUNNER_TEMP/ogarniacz-release.jks"
   windows:
-    needs: [przygotowanie, android]
+    needs: przygotowanie
+    if: needs.przygotowanie.outputs.aktywne == 'true'
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
+    environment: ${{ (inputs.kandydat_windows || vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true') && 'windows-signing' || 'windows-unsigned' }}
+    permissions:
+      contents: read
+      actions: read
     env:
       STAN_WYDANIA: ${{ needs.przygotowanie.outputs.stan }}
+      WINDOWS_SIGN_SUBJECT: ${{ vars.WINDOWS_SIGN_SUBJECT }}
+      WINDOWS_AUTHENTICODE_CERT_SHA256: ${{ vars.WINDOWS_AUTHENTICODE_CERT_SHA256 }}
+      WINDOWS_SIGN_TIMESTAMP: ${{ vars.WINDOWS_SIGN_TIMESTAMP }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.przygotowanie.outputs.sha }}
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Odtwórz zweryfikowany etap windows
+      - name: Odtwórz zweryfikowany etap Windows
         id: zapis
         run: node scripts/platform-release.mjs odtworz windows
+      - name: Wymagaj gotowego kandydata przy publikacji podpisanego wydania
+        if: env.WINDOWS_AUTHENTICODE_SIGNED == 'true' && !inputs.kandydat_windows && steps.zapis.outputs.gotowe != 'true'
+        shell: pwsh
+        run: throw 'Brak podpisanego kandydata. Uruchom tryb kandydat_windows i przeprowadź odbiór.'
       - uses: actions/setup-dotnet@v4
         if: steps.zapis.outputs.gotowe != 'true'
         with:
           dotnet-version: '8.0.x'
-      - name: Zbuduj i sprawdź wersję instalatora Windows
+      - name: Przygotuj narzędzia i zależności przed dostępem do klucza
         if: steps.zapis.outputs.gotowe != 'true'
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          $wersja = (ConvertFrom-Json $env:STAN_WYDANIA).wersja
-          dotnet publish windows/Ogarniacz.Desktop/Ogarniacz.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$wersja -o artifacts/windows/app
-          if ($LASTEXITCODE -ne 0) { throw 'dotnet publish nie powiódł się' }
-          $produkt = (Get-Item artifacts/windows/app/Ogarniacz.Desktop.exe).VersionInfo.ProductVersion.Split('+')[0].Trim()
-          if ($produkt -ne $wersja) { throw 'Niezgodna wersja aplikacji Windows' }
-          node scripts/platform-release.mjs metadane artifacts/windows/app
-          if ($LASTEXITCODE -ne 0) { throw 'Brak metadanych Windows' }
           choco install innosetup --yes --no-progress
-          if ($LASTEXITCODE -ne 0) { throw 'Brak Inno Setup' }
-          $kompilator = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
-          & $kompilator "/DAppVersion=$wersja" 'windows/installer.iss'
-          if ($LASTEXITCODE -ne 0) { throw 'Instalator Windows nie powstał' }
+          if ($LASTEXITCODE -ne 0) { throw 'Brak Inno Setup.' }
+          dotnet restore windows/Ogarniacz.Desktop/Ogarniacz.Desktop.csproj -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true
+          if ($LASTEXITCODE -ne 0) { throw 'Nie udało się odtworzyć zależności .NET.' }
+      - name: Udostępnij chmurowy klucz eSigner przez magazyn Windows
+        if: steps.zapis.outputs.gotowe != 'true' && env.WINDOWS_AUTHENTICODE_SIGNED == 'true'
+        shell: pwsh
+        env:
+          ESIGNER_USER: ${{ secrets.ESIGNER_USER }}
+          ESIGNER_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
+          ESIGNER_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
+        run: ./windows/przygotujESigner.ps1
+      - name: Zbuduj instalator i zapisz sumę finalnych bajtów
+        if: steps.zapis.outputs.gotowe != 'true'
+        shell: pwsh
+        run: |
+          $wersja = (ConvertFrom-Json $env:STAN_WYDANIA).wersja
+          ./windows/spakuj.ps1 -Wersja $wersja -BezOdtwarzania -Podpisz:($env:WINDOWS_AUTHENTICODE_SIGNED -ceq 'true')
           $instalator = "artifacts/windows/Ogarniacz-$wersja-Setup.exe"
-          if (-not (Test-Path $instalator)) { throw 'Brak instalatora Windows' }
-          if ((Get-Item $instalator).VersionInfo.ProductVersion.Trim() -ne $wersja) { throw 'Niezgodna wersja instalatora Windows' }
           New-Item -ItemType Directory -Force artifacts/wydanie | Out-Null
-          Copy-Item $instalator artifacts/wydanie/
-          $suma = (Get-FileHash $instalator -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$suma  Ogarniacz-$wersja-Setup.exe" | Set-Content -Encoding ascii "artifacts/wydanie/Ogarniacz-$wersja-Setup.exe.sha256"
+          Copy-Item -LiteralPath $instalator, "$instalator.sha256" -Destination artifacts/wydanie/
           node scripts/platform-release.mjs potwierdz windows
-          if ($LASTEXITCODE -ne 0) { throw 'Weryfikacja Windows nie powiodła się' }
+          if ($LASTEXITCODE -ne 0) { throw 'Niezgodne metadane lub suma Windows.' }
+      - name: Wyładuj certyfikat i usuń klucz sesji CKA
+        if: always() && steps.zapis.outputs.gotowe != 'true' && env.WINDOWS_AUTHENTICODE_SIGNED == 'true'
+        shell: pwsh
+        run: ./windows/przygotujESigner.ps1 -Wyczysc
       - uses: actions/upload-artifact@v4
         if: steps.zapis.outputs.gotowe != 'true'
         with:
-          name: wydanie-${{ fromJSON(env.STAN_WYDANIA).wersja }}-${{ needs.przygotowanie.outputs.sha }}-windows
+          name: wydanie-${{ fromJSON(env.STAN_WYDANIA).wersja }}-${{ needs.przygotowanie.outputs.sha }}-windows${{ env.WINDOWS_AUTHENTICODE_SIGNED == 'true' && '-authenticode' || '' }}
           path: artifacts/wydanie/*
           if-no-files-found: error
           retention-days: 90
-  web:
+  kontrola_podpisu_windows:
     needs: [przygotowanie, windows]
+    if: inputs.kandydat_windows || vars.WINDOWS_AUTHENTICODE_REQUIRED == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha256: ${{ steps.instalator.outputs.sha256 }}
+    env:
+      STAN_WYDANIA: ${{ needs.przygotowanie.outputs.stan }}
+      WINDOWS_SIGN_SUBJECT: ${{ vars.WINDOWS_SIGN_SUBJECT }}
+      WINDOWS_AUTHENTICODE_CERT_SHA256: ${{ vars.WINDOWS_AUTHENTICODE_CERT_SHA256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.przygotowanie.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Odtwórz dokładne pliki i sprawdź ich sumy
+        id: zapis
+        run: node scripts/platform-release.mjs odtworz windows
+      - name: Zweryfikuj podpis Setup i składniki po cichej instalacji
+        id: instalator
+        env:
+          ODTWORZONY: ${{ steps.zapis.outputs.gotowe }}
+        shell: pwsh
+        run: |
+          if ($env:ODTWORZONY -cne 'true') { throw 'Brak artefaktu do weryfikacji podpisu.' }
+          $wersja = (ConvertFrom-Json $env:STAN_WYDANIA).wersja
+          $instalator = (Resolve-Path -LiteralPath "artifacts/wydanie/Ogarniacz-$wersja-Setup.exe").Path
+          ./windows/authenticode.ps1 -Tryb Sprawdz -Sciezka $instalator
+          $sha256 = (Get-FileHash -LiteralPath $instalator -Algorithm SHA256).Hash.ToLowerInvariant()
+          $katalog = Join-Path $env:RUNNER_TEMP ('odbior-ogarniacz-' + [guid]::NewGuid())
+          $proces = Start-Process -FilePath $instalator -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$katalog""" -Wait -PassThru -WindowStyle Hidden
+          if ($proces.ExitCode -ne 0) { throw 'Instalacja kontrolna Inno Setup nie powiodła się.' }
+          ./windows/authenticode.ps1 -Tryb Instalacja -Sciezka $katalog
+          "sha256=$sha256" >> $env:GITHUB_OUTPUT
+  web:
+    if: '!inputs.kandydat_windows'
+    needs: [przygotowanie, android, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -272,7 +356,11 @@ jobs:
           if-no-files-found: error
           retention-days: 90
   publikacja:
-    needs: [przygotowanie, android, windows, web, raspberry]
+    needs: [przygotowanie, android, windows, web, raspberry, kontrola_podpisu_windows]
+    if: >-
+      ${{ !cancelled() && !failure() && !inputs.kandydat_windows &&
+      needs.raspberry.result == 'success' &&
+      (vars.WINDOWS_AUTHENTICODE_REQUIRED != 'true' || needs.kontrola_podpisu_windows.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: android-production
@@ -299,6 +387,9 @@ jobs:
           node scripts/platform-release.mjs odtworz web
           node scripts/platform-release.mjs odtworz raspberry
       - name: Draft, integralność zdalnych plików, dopiero potem publiczne wydanie
+        env:
+          ZWERYFIKOWANY_WINDOWS_SHA256: ${{ needs.kontrola_podpisu_windows.outputs.sha256 }}
+          ODEBRANY_WINDOWS_SHA256: ${{ inputs.odebrany_windows_sha256 }}
         run: node scripts/platform-release.mjs publikuj
   kanal:
     name: Zatwierdź rpi-stable po wydaniu (osobna operacja)

@@ -19,6 +19,7 @@ jobs:
     name: Uruchom istniejącą bezpieczną publikację
     if: >-
       vars.AUTO_PUBLISH_ENABLED == 'true' &&
+      vars.WINDOWS_AUTHENTICODE_REQUIRED != 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
