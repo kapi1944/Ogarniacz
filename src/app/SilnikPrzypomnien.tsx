@@ -1,13 +1,15 @@
 import { czyBiezacyDostep, zakresDanychZdrowotnych } from '../services/UprawnieniaService'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { pobierzSygnalProfilu } from '../data/ProfileLokalne'
+import { baza } from '../data/BazaOgarniacza'
 import { useRepozytorium } from '../hooks/useRepozytorium'
 import { aktywnePrzypomnienia } from '../services/PrzypomnieniaService'
 import { platforma } from '../platform/platforma'
-import { sciezkaDlaSourceRef } from '../platform/trasy'
 import { useAplikacja } from './KontekstAplikacji'
 import { Komunikat } from '../components/Interfejs'
-import { oznaczDostarczeniePrzypomnienia, sciezkaAlarmuDawki, sprawdzAlarmDawki, uzgodnijPrzypomnieniaLekow } from '../services/PrzypomnieniaLekow'
+import { uzgodnijPrzypomnieniaLekow } from '../services/PrzypomnieniaLekow'
+import { dostarczPrzypomnienieSystemowo } from '../services/DostarczaniePrzypomnien'
 import { oznaczStanPodsumowaniaPoPracy, sciezkaPodsumowaniaPoPracy, uzgodnijPodsumowaniaPoPracy } from '../services/PodsumowaniePoPracyService'
 
 export function SilnikPrzypomnien({ bezKomunikatow = false }: { bezKomunikatow?: boolean }) {
@@ -46,6 +48,8 @@ export function SilnikPrzypomnien({ bezKomunikatow = false }: { bezKomunikatow?:
 
   useEffect(() => {
     let anulowano = false
+    const sygnalProfilu = pobierzSygnalProfilu()
+    const bazaPrzebiegu = baza
     const dostarcz = async () => {
       if (gotowyDostep === false || anulowano) return
       const teraz = new Date()
@@ -60,7 +64,8 @@ export function SilnikPrzypomnien({ bezKomunikatow = false }: { bezKomunikatow?:
         }
       }
 
-      for (const element of aktywnePrzypomnienia(uzgodnione, new Date()).filter((przypomnienie) => przypomnienie.stan === 'nowe' || przypomnienie.dawkaLeku && przypomnienie.stan === 'odroczone')) {
+      for (const element of aktywnePrzypomnienia(uzgodnione, new Date()).filter((przypomnienie) =>
+        przypomnienie.stan === 'nowe' || (przypomnienie.stan === 'odroczone' && !przypomnienie.echoPoPracy))) {
         if (anulowano) return
         if (element.echoPoPracy) {
           if (await oznaczStanPodsumowaniaPoPracy(element.id, 'dostarczone', new Date())) {
@@ -73,15 +78,11 @@ export function SilnikPrzypomnien({ bezKomunikatow = false }: { bezKomunikatow?:
           continue
         }
         if (platforma.natywna || !ustawienia.powiadomienia || bezKomunikatow) continue
-        if (element.dawkaLeku) {
-          try { await sprawdzAlarmDawki(element.id, element.dawkaLeku.wersjaStanu) } catch { continue }
-        }
-        const pokazano = await platforma.powiadomienia.pokaz({
-          tytul: 'Ogarniacz',
-          tresc: ustawienia.ukrywajSzczegolyZdrowotneWPowiadomieniach && ['leki', 'wizyty', 'skierowania', 'zdrowie'].includes(element.zrodlo?.typ ?? '') ? 'Przypomnienie dotyczące zdrowia' : element.tytul,
-          sciezka: element.dawkaLeku ? sciezkaAlarmuDawki(element) : sciezkaDlaSourceRef(element.zrodlo, element.id),
+        // Wznowienie może przerwać przebieg w trakcie wyświetlania; usługa kończy go w blokadzie
+        // z zapisem w bazie profilu, w którym go rozpoczęto, a kolejny przebieg czeka w kolejce.
+        await dostarczPrzypomnienieSystemowo(element, {
+          baza: bazaPrzebiegu, sygnal: sygnalProfilu, przygotujWyswietlanie: platforma.powiadomienia.przygotujWyswietlanie,
         })
-        if (pokazano && !anulowano) await oznaczDostarczeniePrzypomnienia(element)
       }
     }
     kolejka.current = kolejka.current.then(dostarcz).then(() => { if (!anulowano) ustawBlad('') }).catch(() => {
