@@ -323,7 +323,12 @@ test('workflow łączy wszystkie platformy przed publikacją i osobno zatwierdza
   assert.match(workflow, /needs: \[przygotowanie, publikacja\]/)
   assert.match(workflow, /group: android-production-release/)
   assert.doesNotMatch(workflow, /--publish-existing|continue-on-error/)
-  const auto = readFileSync('.github/workflows/auto-publish.yml', 'utf8')
+  // Sprzątanie sesji CKA musi działać po każdej awarii podpisywanego builda, nie tylko w trybie kandydata.
+  const sprzatanie = workflow.match(/- name: Wyładuj certyfikat[^\r\n]*\r?\n\s+if: ([^\r\n]+)/)?.[1] ?? ''
+  assert.match(sprzatanie, /^always\(\)/)
+  assert.match(sprzatanie, /WINDOWS_AUTHENTICODE_SIGNED == 'true'/)
+  assert.doesNotMatch(sprzatanie, /kandydat_windows/)
+  const auto =readFileSync('.github/workflows/auto-publish.yml', 'utf8')
   assert.match(auto, /vars.AUTO_PUBLISH_ENABLED == 'true'/)
   assert.match(auto, /source_sha="\$ODBIORCA_SHA"/)
   const wznowienie = readFileSync('.github/workflows/android-release-resume.yml', 'utf8')

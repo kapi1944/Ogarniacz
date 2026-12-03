@@ -14,6 +14,10 @@ if (!$katalog) {
 $aplikacja = Join-Path $katalog 'app'
 $projekt = Join-Path $PSScriptRoot 'Ogarniacz.Desktop/Ogarniacz.Desktop.csproj'
 $skrypt = Join-Path $PSScriptRoot 'authenticode.ps1'
+# Każdy build zaczyna od pustego katalogu aplikacji i bez poprzedniego Setup, aby Inno nie spakował nieaktualnych składników.
+foreach ($artefakt in @($aplikacja, (Join-Path $katalog "Ogarniacz-$Wersja-Setup.exe"), (Join-Path $katalog "Ogarniacz-$Wersja-Setup.exe.sha256"))) {
+    if (Test-Path -LiteralPath $artefakt) { Remove-Item -LiteralPath $artefakt -Recurse -Force }
+}
 $dllWewnatrz = (!$Podpisz).ToString().ToLowerInvariant()
 $parametry = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-p:PublishSingleFile=true',
     "-p:IncludeNativeLibrariesForSelfExtract=$dllWewnatrz", "-p:Version=$Wersja", '-o', $aplikacja)

@@ -222,7 +222,7 @@ jobs:
           node scripts/platform-release.mjs potwierdz windows
           if ($LASTEXITCODE -ne 0) { throw 'Niezgodne metadane lub suma Windows.' }
       - name: Wyładuj certyfikat i usuń klucz sesji CKA
-        if: always() && steps.zapis.outputs.gotowe != 'true' && env.WINDOWS_AUTHENTICODE_SIGNED == 'true' && inputs.kandydat_windows
+        if: always() && steps.zapis.outputs.gotowe != 'true' && env.WINDOWS_AUTHENTICODE_SIGNED == 'true'
         shell: pwsh
         run: ./windows/przygotujESigner.ps1 -Wyczysc
       - uses: actions/upload-artifact@v4
