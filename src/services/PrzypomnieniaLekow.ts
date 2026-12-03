@@ -1,6 +1,6 @@
 import { czyBiezacyDostep, sprawdzBiezacyDostep } from './UprawnieniaService'
 import { addDays, format } from 'date-fns'
-import { baza } from '../data/BazaOgarniacza'
+import { baza, type BazaOgarniacza } from '../data/BazaOgarniacza'
 import { dodajDoKolejkiSynchronizacji, tabelaKolejki } from '../data/KolejkaSynchronizacji'
 import { powiadomOZmianieDanych } from '../data/ZdarzeniaDanych'
 import { utworzMetadane } from '../domain/fabryki'
@@ -92,21 +92,37 @@ export function sciezkaAlarmuDawki(przypomnienie: Przypomnienie, akcja?: string)
   return `/zdrowie/leki?${parametry}`
 }
 
-/** Spóźnione zakończenie dostarczenia nie nadpisuje nowszego rekordu. */
-export async function oznaczDostarczeniePrzypomnienia(przypomnienie: Przypomnienie): Promise<void> {
-  const tabela = baza.tabela('przypomnienia')
-  await baza.transaction('rw', [tabela, tabelaKolejki(), baza.tabela('leki'), baza.tabela('dziennikLekow')], async () => {
+/** Baza i sygnał profilu, w którym rozpoczęto dostarczenie. */
+export interface KontekstZapisuDostarczenia {
+  baza?: BazaOgarniacza
+  sygnal?: AbortSignal
+}
+
+/**
+ * Spóźnione zakończenie dostarczenia nie nadpisuje nowszego rekordu.
+ * Zapis odbywa się wyłącznie w bazie profilu, w którym rozpoczęto dostarczenie.
+ */
+export async function oznaczDostarczeniePrzypomnienia(przypomnienie: Przypomnienie, kontekst: KontekstZapisuDostarczenia = {}): Promise<boolean> {
+  const bazaDostarczenia = kontekst.baza ?? baza
+  // Zmiana profilu przerywa sygnał i zamyka bazę; inna baza oznacza inny profil.
+  if (bazaDostarczenia !== baza || kontekst.sygnal?.aborted) return false
+  const tabela = bazaDostarczenia.tabela('przypomnienia')
+  let zapisano = false
+  await bazaDostarczenia.transaction('rw', [tabela, tabelaKolejki(), bazaDostarczenia.tabela('leki'), bazaDostarczenia.tabela('dziennikLekow')], async () => {
+    if (kontekst.sygnal?.aborted) return
     const aktualne = await tabela.get(przypomnienie.id)
     if (!aktualne || aktualne.usunietoAt || !['nowe', 'odroczone'].includes(aktualne.stan) || aktualne.updatedAt !== przypomnienie.updatedAt) return
     if (aktualne.stan !== przypomnienie.stan || aktualne.czas !== przypomnienie.czas || aktualne.odroczoneDo !== przypomnienie.odroczoneDo
       || aktualne.dawkaLeku?.wersjaStanu !== przypomnienie.dawkaLeku?.wersjaStanu) return
     if (aktualne.dawkaLeku) {
-      const dawka = obowiazujacaDawka(aktualne.dawkaLeku, await baza.tabela('leki').toArray(), await baza.tabela('dziennikLekow').toArray())
+      const dawka = obowiazujacaDawka(aktualne.dawkaLeku, await bazaDostarczenia.tabela('leki').toArray(), await bazaDostarczenia.tabela('dziennikLekow').toArray())
       if (!dawka || wersjaStanuDawki(dawka) !== aktualne.dawkaLeku.wersjaStanu) return
     }
     const zapisane = { ...aktualne, stan: 'dostarczone' as const, updatedAt: new Date().toISOString() }
     await tabela.put(zapisane)
     await dodajDoKolejkiSynchronizacji('przypomnienia', zapisane, aktualne)
+    zapisano = true
   })
-  powiadomOZmianieDanych('przypomnienia')
+  if (zapisano) powiadomOZmianieDanych('przypomnienia')
+  return zapisano
 }

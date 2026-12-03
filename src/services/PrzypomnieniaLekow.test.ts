@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { baza, inicjalizujBaze } from '../data/BazaOgarniacza'
+import { baza, BazaOgarniacza, inicjalizujBaze } from '../data/BazaOgarniacza'
 import { tabelaKolejki } from '../data/KolejkaSynchronizacji'
 import { utworzMetadane } from '../domain/fabryki'
 import type { Lek } from '../domain/typy'
@@ -165,5 +165,41 @@ describe('automatyczne przypomnienia konkretnych dawek', () => {
       await zapiszLekZDodanymZapasem({ ...lek, id: 'wiosna', trybDawkowania: 'konkretne_godziny', godziny: ['02:30'], dawki: [{ id: 'rano', godzina: '02:30', ilosc: 1 }] })
       expect((await uzgodnijPrzypomnieniaLekow()).some((alarm) => alarm.dawkaLeku?.data === '2026-03-29')).toBe(false)
     } finally { if (poprzedniaStrefa === undefined) delete srodowisko.TZ; else srodowisko.TZ = poprzedniaStrefa }
+  })
+})
+
+describe('zapis potwierdzenia dostarczenia w kontekście profilu', () => {
+  const zwykle = () => ({ ...utworzMetadane('zwykle-1'), tytul: 'Spotkanie', typ: 'absolutne' as const, czas: new Date().toISOString(),
+    priorytet: 'normalny' as const, stan: 'nowe' as const, eskalacja: false })
+
+  it('nie zapisuje potwierdzenia po przerwaniu kontekstu profilu', async () => {
+    const rekord = zwykle()
+    await baza.tabela('przypomnienia').put(rekord)
+    const kontroler = new AbortController()
+    kontroler.abort()
+    await oznaczDostarczeniePrzypomnienia(rekord, { baza, sygnal: kontroler.signal })
+    expect(await baza.tabela('przypomnienia').get(rekord.id)).toEqual(rekord)
+    expect(await tabelaKolejki().toArray()).toEqual([])
+  })
+
+  it('nie zapisuje potwierdzenia, gdy globalna baza wskazuje już inny profil', async () => {
+    const rekord = zwykle()
+    await baza.tabela('przypomnienia').put(rekord)
+    const innyProfil = new BazaOgarniacza('ogarniacz-profil-test-inny')
+    await innyProfil.open()
+    try {
+      await oznaczDostarczeniePrzypomnienia(rekord, { baza: innyProfil, sygnal: new AbortController().signal })
+      expect(await baza.tabela('przypomnienia').get(rekord.id)).toEqual(rekord)
+      expect(await innyProfil.tabela('przypomnienia').count()).toBe(0)
+      expect(await tabelaKolejki().toArray()).toEqual([])
+    } finally { await innyProfil.delete() }
+  })
+
+  it('zapisuje potwierdzenie i kolejkę synchronizacji w aktywnym kontekście', async () => {
+    const rekord = zwykle()
+    await baza.tabela('przypomnienia').put(rekord)
+    await oznaczDostarczeniePrzypomnienia(rekord, { baza, sygnal: new AbortController().signal })
+    expect((await baza.tabela('przypomnienia').get(rekord.id))?.stan).toBe('dostarczone')
+    expect(await tabelaKolejki().toArray()).toMatchObject([{ tabela: 'przypomnienia', rekordId: rekord.id, rekord: { stan: 'dostarczone' } }])
   })
 })

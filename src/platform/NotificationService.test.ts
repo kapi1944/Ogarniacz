@@ -219,6 +219,64 @@ describe('kanały alarmów lekowych', () => {
   })
 })
 
+describe('przygotowanie wyświetlania w Web/PWA', () => {
+  function ustawServiceWorkera(rejestracja: unknown) {
+    const poprzedniOpis = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: vi.fn().mockResolvedValue(rejestracja) } })
+    return () => { if (poprzedniOpis) Object.defineProperty(navigator, 'serviceWorker', poprzedniOpis); else Reflect.deleteProperty(navigator, 'serviceWorker') }
+  }
+
+  it('oddziela tag powiadomienia od ścieżki nawigacji', async () => {
+    const pokaz = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    const przywroc = ustawServiceWorkera({ active: {}, showNotification: pokaz })
+    try {
+      const wyswietlacz = (await utworzUslugePowiadomien(false).przygotujWyswietlanie())!
+      for (const identyfikator of ['przypomnienie:a|2026-09-10T20:00:00.000Z', 'przypomnienie:b|2026-09-10T20:00:00.000Z']) {
+        expect(await wyswietlacz.wyswietl({ tytul: 'Ogarniacz', tresc: 'Zadanie', sciezka: '/zadania?element=z1', identyfikator })).toBe(true)
+      }
+      expect(pokaz.mock.calls.map(([, opcje]) => opcje.tag)).toEqual(['przypomnienie:a|2026-09-10T20:00:00.000Z', 'przypomnienie:b|2026-09-10T20:00:00.000Z'])
+      expect(pokaz).toHaveBeenCalledWith('Ogarniacz', expect.objectContaining({ data: { sciezka: '/zadania?element=z1', identyfikator: 'przypomnienie:a|2026-09-10T20:00:00.000Z' } }))
+    } finally { przywroc() }
+  })
+
+  it('ponownie sprawdza zgodę w chwili wyświetlenia, po przygotowaniu service workera', async () => {
+    const pokaz = vi.fn().mockResolvedValue(undefined)
+    const powiadomienie = { permission: 'granted' }
+    vi.stubGlobal('Notification', powiadomienie)
+    const przywroc = ustawServiceWorkera({ active: {}, showNotification: pokaz })
+    try {
+      const wyswietlacz = (await utworzUslugePowiadomien(false).przygotujWyswietlanie())!
+      powiadomienie.permission = 'denied'
+      expect(wyswietlacz.czyZgoda()).toBe(false)
+      expect(await wyswietlacz.wyswietl({ tytul: 'Ogarniacz', tresc: 'Zadanie', sciezka: '/zadania', identyfikator: 'x' })).toBe(false)
+      expect(pokaz).not.toHaveBeenCalled()
+    } finally { przywroc() }
+  })
+
+  it('bez zgody i na Androidzie nie przygotowuje wyświetlania zwykłych przypomnień', async () => {
+    vi.stubGlobal('Notification', { permission: 'default' })
+    expect(await utworzUslugePowiadomien(false).przygotujWyswietlanie()).toBeUndefined()
+    expect(await utworzUslugePowiadomien(true).przygotujWyswietlanie()).toBeUndefined()
+  })
+
+  it('bez aktywnego service workera używa Notification API z tym samym identyfikatorem', async () => {
+    const utworzPowiadomienie = vi.fn()
+    class PowiadomienieTestowe {
+      static permission = 'granted'
+      onclick: (() => void) | null = null
+      constructor(tytul: string, opcje: unknown) { utworzPowiadomienie(tytul, opcje) }
+    }
+    vi.stubGlobal('Notification', PowiadomienieTestowe)
+    const przywroc = ustawServiceWorkera(undefined)
+    try {
+      const wyswietlacz = (await utworzUslugePowiadomien(false).przygotujWyswietlanie())!
+      expect(await wyswietlacz.wyswietl({ tytul: 'Ogarniacz', tresc: 'Zadanie', sciezka: '/zadania', identyfikator: 'przypomnienie:a|t' })).toBe(true)
+      expect(utworzPowiadomienie).toHaveBeenCalledWith('Ogarniacz', expect.objectContaining({ tag: 'przypomnienie:a|t' }))
+    } finally { przywroc() }
+  })
+})
+
 describe('odrębne powiadomienia synchronizacji', () => {
   const komunikat = { tytul: 'Ogarniacz — synchronizacja', tresc: 'Wysłano: 3, pobrano: 7, konflikty: 0.', rodzaj: 'synchronizacja' as const, sciezka: '/ustawienia' }
 

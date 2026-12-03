@@ -22,7 +22,15 @@ export interface DanePowiadomienia {
   tytul: string
   tresc: string
   sciezka?: string
+  /** Tożsamość konkretnego dostarczenia (tag systemowy), niezależna od ścieżki nawigacji. */
+  identyfikator?: string
   rodzaj?: 'synchronizacja'
+}
+
+/** Adapter przygotowany asynchronicznie; `wyswietl` przekazuje powiadomienie systemowi bez oczekiwania na rejestrację. */
+export interface WyswietlaczPowiadomien {
+  czyZgoda: () => boolean
+  wyswietl: (dane: DanePowiadomienia & { identyfikator: string }) => Promise<boolean>
 }
 
 export interface PowiadomieniePlatformowe {
@@ -124,6 +132,8 @@ export interface PlatformaOgarniacza {
     poprosOUprawnienie: () => Promise<boolean>
     sprawdzStan: () => Promise<StanPowiadomienPlatformy>
     pokaz: (dane: DanePowiadomienia) => Promise<boolean>
+    /** Web/PWA: przygotowuje wyświetlanie zwykłych przypomnień; Android i brak zgody zwracają `undefined`. */
+    przygotujWyswietlanie: () => Promise<WyswietlaczPowiadomien | undefined>
     zaplanuj: (powiadomienia: PowiadomieniePlatformowe[]) => Promise<void>
     anuluj: (identyfikatory: number[]) => Promise<void>
     przeplanuj: (powiadomienia: PowiadomieniePlatformowe[]) => Promise<void>

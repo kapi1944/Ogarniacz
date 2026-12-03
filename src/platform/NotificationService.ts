@@ -21,6 +21,7 @@ import type {
   StanPowiadomienPlatformy,
   StanZgody,
   WynikSynchronizacjiPowiadomien,
+  WyswietlaczPowiadomien,
 } from './typy'
 
 const AKCJA_WYKONANE = 'wykonane'
@@ -214,7 +215,7 @@ export function utworzUslugePowiadomien(czyAndroid: boolean) {
     }
   }
 
-  const pokaz = async ({ tytul, tresc, sciezka, rodzaj }: DanePowiadomienia) => {
+  const pokaz = async ({ tytul, tresc, sciezka, identyfikator, rodzaj }: DanePowiadomienia) => {
     if (czyKanalBeta()) return false
     if (czyAndroid) {
       if (rodzaj !== 'synchronizacja') return false
@@ -229,20 +230,42 @@ export function utworzUslugePowiadomien(czyAndroid: boolean) {
       }] })
       return true
     }
-    if (!('Notification' in window) || Notification.permission !== 'granted') return false
-    if (rodzaj !== 'synchronizacja' && 'serviceWorker' in navigator) {
-      const rejestracja = await navigator.serviceWorker.getRegistration()
-      if (rejestracja?.active && rejestracja.showNotification) {
-        await rejestracja.showNotification(tytul, { body: tresc, icon: '/ikona-192.png', tag: sciezka, data: { sciezka } })
-        return true
-      }
+    if (rodzaj === 'synchronizacja') {
+      if (!czyZgodaWeb()) return false
+      wyswietlBezServiceWorkera({ tytul, tresc, sciezka, rodzaj })
+      return true
     }
-    const powiadomienie = new Notification(tytul, { body: tresc, ...(rodzaj === 'synchronizacja' ? { tag: 'ogarniacz-synchronizacja', icon: '/ikona-192.png' } : { tag: sciezka }) })
+    const wyswietlacz = await przygotujWyswietlanie()
+    return wyswietlacz ? wyswietlacz.wyswietl({ tytul, tresc, sciezka, identyfikator: identyfikator ?? sciezka ?? '' }) : false
+  }
+
+  const czyZgodaWeb = () => !czyKanalBeta() && 'Notification' in window && Notification.permission === 'granted'
+
+  const wyswietlBezServiceWorkera = ({ tytul, tresc, sciezka, identyfikator, rodzaj }: DanePowiadomienia) => {
+    const powiadomienie = new Notification(tytul, { body: tresc, ...(rodzaj === 'synchronizacja' ? { tag: 'ogarniacz-synchronizacja', icon: '/ikona-192.png' } : { tag: identyfikator ?? sciezka }) })
     if (sciezka) powiadomienie.onclick = () => {
       window.focus()
       przekazAkcje({ typ: 'otworz', sciezka })
     }
-    return true
+  }
+
+  // Oczekiwanie na service workera odbywa się przed ostatnią walidacją rekordu, nie między nią a wyświetleniem.
+  const przygotujWyswietlanie = async (): Promise<WyswietlaczPowiadomien | undefined> => {
+    if (czyAndroid || !czyZgodaWeb()) return undefined
+    const rejestracja = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
+    return {
+      czyZgoda: czyZgodaWeb,
+      async wyswietl(dane) {
+        if (!czyZgodaWeb()) return false
+        if (rejestracja?.active && rejestracja.showNotification) {
+          await rejestracja.showNotification(dane.tytul, { body: dane.tresc, icon: '/ikona-192.png', tag: dane.identyfikator,
+            data: { sciezka: dane.sciezka, ...(dane.identyfikator !== dane.sciezka ? { identyfikator: dane.identyfikator } : {}) } })
+          return true
+        }
+        wyswietlBezServiceWorkera(dane)
+        return true
+      },
+    }
   }
 
   const wykonajSynchronizacje = async (przypomnienia: Przypomnienie[], wlaczone: boolean, ukrywajSzczegolyZdrowotne = false) => {
@@ -307,6 +330,7 @@ export function utworzUslugePowiadomien(czyAndroid: boolean) {
     poprosOUprawnienie,
     sprawdzStan,
     pokaz,
+    przygotujWyswietlanie,
     async odczytajDostarczenia() {
       if (!czyAndroid) return []
       return (await harmonogram.pobierzDostarczone()).filter(czyOgarniacza)
