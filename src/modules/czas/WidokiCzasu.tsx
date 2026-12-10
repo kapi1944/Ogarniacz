@@ -3,10 +3,13 @@ import { PoleDaty } from '../../components/PoleDaty'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, getDay, isSameMonth, parseISO, startOfMonth, startOfWeek, subMonths } from 'date-fns'
+import { addDays, format, getDay, parseISO } from 'date-fns'
 import { pl } from 'date-fns/locale'
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Check, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { Karta, Komunikat, Modal, NaglowekWidoku, PustyStan, Znacznik } from '../../components/Interfejs'
+import { KalendarzMiesiaca } from '../../components/kalendarz/KalendarzMiesiaca'
+import { PanelZakladki, Zakladki } from '../../components/Zakladki'
+import { useZakladkaZAdresu } from '../../hooks/useZakladkaZAdresu'
 import { dzisiajIso, terazIso, utworzMetadane } from '../../domain/fabryki'
 import type { BlokCzasu, GrafikPracy, Urlop, WyjatekGrafiku } from '../../domain/typy'
 import type { DostawcaElementowPulpitu, ElementOgarniacza } from '../../domain/elementyOgarniacza'
@@ -175,42 +178,74 @@ function FormularzBloku({ data, zamknij, zapisz }: { data: string; zamknij: () =
 }
 
 
-const dniKalendarza = ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Ndz']
 
-function SekcjaKalendarzaGrafiku() {
+const ZAKLADKI_GRAFIKU = [
+  { id: 'kalendarz', etykieta: 'Kalendarz' }, { id: 'urlopy', etykieta: 'Urlopy' }, { id: 'tydzien', etykieta: 'Tydzień i wyjątki' },
+] as const
+
+/** Stan jednego dnia grafiku: godziny, święto, urlopy i jawny wyjątek. */
+function useDniGrafiku() {
   const { dane: grafik } = useRepozytorium('grafikPracy')
   const { dane: wyjatki } = useRepozytorium('wyjatkiGrafiku')
-  const { dane: urlopy, repozytorium: repoUrlopow } = useRepozytorium('urlopy')
-  const [miesiac, ustawMiesiac] = useState(() => startOfMonth(new Date()))
+  const { dane: urlopy } = useRepozytorium('urlopy')
+  return (data: string) => {
+    const wyjatek = wyjatki.find((element) => element.data === data)
+    const standard = grafik.find((element) => element.dzienTygodnia === getDay(parseISO(data)) && element.aktywny)
+    const { pracuje, swieto, urlopy: urlopyTegoDnia } = ustalDostepnoscDniaPracy(data, Boolean(standard), wyjatek, urlopy)
+    const godziny = wyjatek ? (wyjatek.pracuje ? `${wyjatek.od ?? ''}–${wyjatek.do ?? ''}` : 'Wolne') : (pracuje && standard ? `${standard.od}–${standard.do}` : 'Wolne')
+    return { wyjatek, swieto, urlopy: urlopyTegoDnia, godziny, dzienPracy: pracuje && urlopyTegoDnia.length === 0 && !swieto && godziny !== 'Wolne' }
+  }
+}
+
+function SekcjaKalendarzaGrafiku() {
   const dzisiaj = dzisiajIso()
-  const [formularz, ustawFormularz] = useState<{
-    dataOd: string
-    dataDo: string
-    typ: Urlop['typ']
-    status: Urlop['status']
-    opis: string
-  }>({
-    dataOd: dzisiaj,
-    dataDo: dzisiaj,
-    typ: 'wypoczynkowy',
-    status: 'potwierdzony',
-    opis: '',
+  const [miesiac, ustawMiesiac] = useState(() => dzisiaj.slice(0, 7))
+  const [wybranyDzien, ustawWybranyDzien] = useState(dzisiaj)
+  const stanDnia = useDniGrafiku()
+  const aktywnyDzien = wybranyDzien.startsWith(miesiac) ? wybranyDzien : `${miesiac}-01`
+  const wybrany = stanDnia(aktywnyDzien)
+
+  return <section className="kalendarz-grafiku-uklad">
+    <Karta klasa="kalendarz-grafiku">
+      <KalendarzMiesiaca miesiac={miesiac} zmienMiesiac={ustawMiesiac} wybranyDzien={aktywnyDzien} wybierzDzien={ustawWybranyDzien}
+        nadSiatka={<div className="kalendarz-grafiku__legenda" aria-label="Legenda kalendarza">
+          <span><i className="legenda-kalendarza legenda-kalendarza--praca" />Praca</span>
+          <span><i className="legenda-kalendarza legenda-kalendarza--swieto" />Święto</span>
+          <span><i className="legenda-kalendarza legenda-kalendarza--urlop" />Urlop / wolne</span>
+          <span><i className="legenda-kalendarza legenda-kalendarza--wyjatek" />Wyjątek</span>
+        </div>}
+        klasaDnia={(data) => { const dzien = stanDnia(data); return [dzien.dzienPracy && 'kalendarz-dzien--pracujacy', dzien.swieto && 'kalendarz-grafiku__dzien--swieto', dzien.urlopy.length > 0 && 'kalendarz-grafiku__dzien--urlop'].filter(Boolean).join(' ') }}
+        opisDnia={(data) => { const dzien = stanDnia(data); return [dzien.godziny, dzien.swieto?.nazwa, ...dzien.urlopy.map((urlop) => ETYKIETY_TYPOW_URLOPU[urlop.typ]), dzien.wyjatek && 'wyjątek grafiku'].filter(Boolean).join(', ') }}
+        trescDnia={(data) => { const dzien = stanDnia(data); return <>
+          {dzien.dzienPracy && <small className="kalendarz-grafiku__godziny">{dzien.godziny.split('–')[0]}</small>}
+          {dzien.wyjatek && <i className="legenda-kalendarza legenda-kalendarza--wyjatek" aria-hidden="true" />}
+        </> }} />
+    </Karta>
+    <Karta>
+      <h2 className="kalendarz-grafiku__tytul-dnia">{format(parseISO(aktywnyDzien), 'EEEE, d MMMM', { locale: pl })}</h2>
+      <dl className="kalendarz-grafiku__szczegoly">
+        <dt>Godziny</dt><dd>{wybrany.godziny}</dd>
+        {wybrany.swieto && <><dt>Święto</dt><dd><span className="kalendarz-grafiku__znacznik kalendarz-grafiku__znacznik--swieto">{wybrany.swieto.nazwa}</span></dd></>}
+        {wybrany.urlopy.length > 0 && <><dt>Urlop</dt><dd>{wybrany.urlopy.map((urlop) => <span className="kalendarz-grafiku__znacznik kalendarz-grafiku__znacznik--urlop" key={urlop.id}>{ETYKIETY_TYPOW_URLOPU[urlop.typ]}{urlop.opis ? ` · ${urlop.opis}` : ''}</span>)}</dd></>}
+        {wybrany.wyjatek && <><dt>Wyjątek</dt><dd><span className="kalendarz-grafiku__znacznik kalendarz-grafiku__znacznik--wyjatek">{wybrany.wyjatek.pracuje ? 'Praca' : 'Wolne'}{wybrany.wyjatek.opis ? ` · ${wybrany.wyjatek.opis}` : ''}</span></dd></>}
+      </dl>
+      <p className="tekst-pomocniczy">Święta i zapisane urlopy wyłączają standardowy grafik. Jawny wyjątek dla daty ma pierwszeństwo.</p>
+    </Karta>
+  </section>
+}
+
+function SekcjaUrlopow({ zapisano }: { zapisano: (tresc: string) => void }) {
+  const { dane: urlopy, repozytorium: repoUrlopow } = useRepozytorium('urlopy')
+  const dzisiaj = dzisiajIso()
+  const [formularz, ustawFormularz] = useState<{ dataOd: string; dataDo: string; typ: Urlop['typ']; status: Urlop['status']; opis: string }>({
+    dataOd: dzisiaj, dataDo: dzisiaj, typ: 'wypoczynkowy', status: 'potwierdzony', opis: '',
   })
   const [bladUrlopu, ustawBladUrlopu] = useState('')
-  const [sukcesUrlopu, ustawSukcesUrlopu] = useState('')
-
-  const zakresKalendarza = {
-    start: startOfWeek(startOfMonth(miesiac), { weekStartsOn: 1 }),
-    end: endOfWeek(endOfMonth(miesiac), { weekStartsOn: 1 }),
-  }
-  const datyKalendarza = eachDayOfInterval(zakresKalendarza)
   const posortowaneUrlopy = [...urlopy].sort((a, b) => b.dataOd.localeCompare(a.dataOd))
 
   const dodajUrlop = async (zdarzenie: FormEvent) => {
     zdarzenie.preventDefault()
     ustawBladUrlopu('')
-    ustawSukcesUrlopu('')
-
     if (!formularz.dataOd || !formularz.dataDo) {
       ustawBladUrlopu('Podaj początek i koniec urlopu.')
       return
@@ -219,140 +254,53 @@ function SekcjaKalendarzaGrafiku() {
       ustawBladUrlopu('Koniec urlopu nie może być wcześniejszy niż początek.')
       return
     }
-
-    const kolizja = urlopy.find((urlop) =>
-      urlop.status !== 'anulowany'
-      && czyZakresySieNakladaja(urlop, formularz),
-    )
+    const kolizja = urlopy.find((urlop) => urlop.status !== 'anulowany' && czyZakresySieNakladaja(urlop, formularz))
     if (kolizja) {
       ustawBladUrlopu(`Zakres nakłada się na istniejący wpis: ${ETYKIETY_TYPOW_URLOPU[kolizja.typ]} (${kolizja.dataOd}–${kolizja.dataDo}).`)
       return
     }
-
-    const nowyUrlop: Urlop = {
-      ...utworzMetadane(),
-      dataOd: formularz.dataOd,
-      dataDo: formularz.dataDo,
-      typ: formularz.typ,
-      status: formularz.status,
-      opis: formularz.opis.trim() || undefined,
-    }
+    const nowyUrlop: Urlop = { ...utworzMetadane(), dataOd: formularz.dataOd, dataDo: formularz.dataDo, typ: formularz.typ, status: formularz.status, opis: formularz.opis.trim() || undefined }
     await repoUrlopow.zapisz(nowyUrlop)
-    ustawMiesiac(startOfMonth(parseISO(formularz.dataOd)))
-    ustawSukcesUrlopu('Urlop został zapisany i oznaczony w kalendarzu.')
-    ustawFormularz({
-      dataOd: formularz.dataDo,
-      dataDo: formularz.dataDo,
-      typ: 'wypoczynkowy',
-      status: 'potwierdzony',
-      opis: '',
-    })
+    zapisano('Urlop został zapisany i oznaczony w kalendarzu.')
+    ustawFormularz({ dataOd: formularz.dataDo, dataDo: formularz.dataDo, typ: 'wypoczynkowy', status: 'potwierdzony', opis: '' })
   }
 
-  return <section className="sekcja-kalendarza-grafiku">
-    <Karta klasa="kalendarz-grafiku">
-      <div className="naglowek-karty kalendarz-grafiku__naglowek">
-        <div>
-          <h2><CalendarDays aria-hidden="true" /> Kalendarz pracy</h2>
-          <p>Święta ustawowe i zapisane urlopy wyłączają standardowy grafik. Jawny wyjątek dla konkretnej daty ma pierwszeństwo.</p>
-        </div>
-        <div className="kalendarz-grafiku__nawigacja">
-          <button type="button" className="przycisk-ikona" title="Poprzedni miesiąc" onClick={() => ustawMiesiac((data) => subMonths(data, 1))}><ChevronLeft aria-hidden="true" /></button>
-          <strong>{format(miesiac, 'LLLL yyyy', { locale: pl })}</strong>
-          <button type="button" className="przycisk-ikona" title="Następny miesiąc" onClick={() => ustawMiesiac((data) => addMonths(data, 1))}><ChevronRight aria-hidden="true" /></button>
-          <button type="button" className="przycisk przycisk--drugorzedny przycisk--maly" onClick={() => ustawMiesiac(startOfMonth(new Date()))}>Dzisiaj</button>
-        </div>
-      </div>
-
-      <div className="kalendarz-grafiku__legenda" aria-label="Legenda kalendarza">
-        <span><i className="legenda-kalendarza legenda-kalendarza--swieto" />Święto</span>
-        <span><i className="legenda-kalendarza legenda-kalendarza--urlop" />Urlop / wolne</span>
-        <span><i className="legenda-kalendarza legenda-kalendarza--wyjatek" />Wyjątek grafiku</span>
-      </div>
-
-      <div className="kalendarz-grafiku__scroll">
-        <div className="kalendarz-grafiku__dni-tygodnia">
-          {dniKalendarza.map((dzien) => <span key={dzien}>{dzien}</span>)}
-        </div>
-        <div className="kalendarz-grafiku__siatka">
-          {datyKalendarza.map((dzien) => {
-            const data = format(dzien, 'yyyy-MM-dd')
-            const wyjatek = wyjatki.find((element) => element.data === data)
-            const standard = grafik.find((element) => element.dzienTygodnia === getDay(dzien) && element.aktywny)
-            const dostepnosc = ustalDostepnoscDniaPracy(data, Boolean(standard), wyjatek, urlopy)
-            const { pracuje, swieto, urlopy: urlopyTegoDnia } = dostepnosc
-            const godziny = wyjatek
-              ? (wyjatek.pracuje ? `${wyjatek.od ?? ''}–${wyjatek.do ?? ''}` : 'Wolne')
-              : (pracuje && standard ? `${standard.od}–${standard.do}` : 'Wolne')
-
-            return <article
-              key={data}
-              className={`${[
-                'kalendarz-grafiku__dzien',
-                !isSameMonth(dzien, miesiac) ? 'kalendarz-grafiku__dzien--poza' : '',
-                data === dzisiaj ? 'kalendarz-grafiku__dzien--dzisiaj' : '',
-                swieto ? 'kalendarz-grafiku__dzien--swieto' : '',
-                urlopyTegoDnia.length ? 'kalendarz-grafiku__dzien--urlop' : '',
-              ].filter(Boolean).join(' ') ?? ''} ${pracuje && urlopyTegoDnia.length === 0 && !swieto ? 'kalendarz-dzien--pracujacy' : ''}`}
-              aria-label={`${data}: ${godziny}${swieto ? `, ${swieto.nazwa}` : ''}`}
-            >
-              <div className="kalendarz-grafiku__data">
-                <strong>{format(dzien, 'd')}</strong>
-                <small>{godziny}</small>
-              </div>
-              <div className="kalendarz-grafiku__zdarzenia">
-                {swieto && <span className="kalendarz-grafiku__znacznik kalendarz-grafiku__znacznik--swieto">{swieto.nazwa}</span>}
-                {urlopyTegoDnia.map((urlop) => <span className="kalendarz-grafiku__znacznik kalendarz-grafiku__znacznik--urlop" key={urlop.id}>{ETYKIETY_TYPOW_URLOPU[urlop.typ]}</span>)}
-                {wyjatek && <span className="kalendarz-grafiku__znacznik kalendarz-grafiku__znacznik--wyjatek">{wyjatek.pracuje ? 'Wyjątek: praca' : 'Wyjątek: wolne'}</span>}
-              </div>
-            </article>
-          })}
-        </div>
-      </div>
+  return <section className="siatka-dwie-kolumny">
+    <Karta>
+      <h2>Dodaj urlop / dzień wolny</h2>
+      {bladUrlopu && <Komunikat typ="blad">{bladUrlopu}</Komunikat>}
+      <form className="formularz" onSubmit={dodajUrlop}>
+        <PoleDaty etykieta="Od" wymagane wartosc={formularz.dataOd} zmien={(wartosc) => ustawFormularz({ ...formularz, dataOd: wartosc, dataDo: formularz.dataDo < wartosc ? wartosc : formularz.dataDo })} />
+        <PoleDaty etykieta="Do" min={formularz.dataOd} wymagane wartosc={formularz.dataDo} zmien={(wartosc) => ustawFormularz({ ...formularz, dataDo: wartosc })} />
+        <label className="pole"><span>Rodzaj</span><select value={formularz.typ} onChange={(e) => ustawFormularz({ ...formularz, typ: e.target.value as Urlop['typ'] })}>{Object.entries(ETYKIETY_TYPOW_URLOPU).map(([wartosc, etykieta]) => <option value={wartosc} key={wartosc}>{etykieta}</option>)}</select></label>
+        <label className="pole"><span>Status</span><select value={formularz.status} onChange={(e) => ustawFormularz({ ...formularz, status: e.target.value as Urlop['status'] })}>{Object.entries(ETYKIETY_STATUSOW_URLOPU).map(([wartosc, etykieta]) => <option value={wartosc} key={wartosc}>{etykieta}</option>)}</select></label>
+        <label className="pole pole--pelne"><span>Opis</span><input value={formularz.opis} onChange={(e) => ustawFormularz({ ...formularz, opis: e.target.value })} placeholder="np. wyjazd, odbiór dnia wolnego" /></label>
+        <button type="submit" className="przycisk przycisk--glowny pole--pelne"><Plus aria-hidden="true" />Dodaj urlop</button>
+      </form>
     </Karta>
-
-    <section className="siatka-dwie-kolumny">
-      <Karta>
-        <h2>Dodaj urlop / dzień wolny</h2>
-        <p className="tekst-pomocniczy">Urlopy są osobnym modelem z zakresem dat, rodzajem i statusem — niezależnie od pojedynczych wyjątków grafiku.</p>
-        {bladUrlopu && <Komunikat typ="blad">{bladUrlopu}</Komunikat>}
-        {sukcesUrlopu && <Komunikat typ="sukces">{sukcesUrlopu}</Komunikat>}
-        <form className="formularz" onSubmit={dodajUrlop}>
-          <PoleDaty etykieta="Od" wymagane wartosc={formularz.dataOd} zmien={(wartosc) => ustawFormularz({ ...formularz, dataOd: wartosc, dataDo: formularz.dataDo < wartosc ? wartosc : formularz.dataDo })} />
-          <PoleDaty etykieta="Do" min={formularz.dataOd} wymagane wartosc={formularz.dataDo} zmien={(wartosc) => ustawFormularz({ ...formularz, dataDo: wartosc })} />
-          <label className="pole"><span>Rodzaj</span><select value={formularz.typ} onChange={(e) => ustawFormularz({ ...formularz, typ: e.target.value as Urlop['typ'] })}>{Object.entries(ETYKIETY_TYPOW_URLOPU).map(([wartosc, etykieta]) => <option value={wartosc} key={wartosc}>{etykieta}</option>)}</select></label>
-          <label className="pole"><span>Status</span><select value={formularz.status} onChange={(e) => ustawFormularz({ ...formularz, status: e.target.value as Urlop['status'] })}>{Object.entries(ETYKIETY_STATUSOW_URLOPU).map(([wartosc, etykieta]) => <option value={wartosc} key={wartosc}>{etykieta}</option>)}</select></label>
-          <label className="pole pole--pelne"><span>Opis</span><input value={formularz.opis} onChange={(e) => ustawFormularz({ ...formularz, opis: e.target.value })} placeholder="np. wyjazd, urlop wakacyjny, odbiór dnia wolnego" /></label>
-          <button type="submit" className="przycisk przycisk--glowny pole--pelne"><Plus aria-hidden="true" />Dodaj urlop</button>
-        </form>
-      </Karta>
-
-      <Karta>
-        <h2>Urlopy i dni wolne</h2>
-        {posortowaneUrlopy.length === 0
-          ? <PustyStan tytul="Brak zapisanych urlopów" opis="Dodaj zakres, aby pojawił się w kalendarzu Grafiku." />
-          : <div className="lista-urlopow">{posortowaneUrlopy.map((urlop) => <div className="lista-urlopow__wiersz" key={urlop.id}>
-            <div>
-              <strong>{ETYKIETY_TYPOW_URLOPU[urlop.typ]}</strong>
-              <small>{format(parseISO(urlop.dataOd), 'd MMM yyyy', { locale: pl })} – {format(parseISO(urlop.dataDo), 'd MMM yyyy', { locale: pl })}{urlop.opis ? ` · ${urlop.opis}` : ''}</small>
-            </div>
-            <select aria-label={`Status urlopu ${urlop.dataOd}–${urlop.dataDo}`} value={urlop.status} onChange={(e) => repoUrlopow.zapisz({ ...urlop, status: e.target.value as Urlop['status'], updatedAt: terazIso() })}>
-              {Object.entries(ETYKIETY_STATUSOW_URLOPU).map(([wartosc, etykieta]) => <option value={wartosc} key={wartosc}>{etykieta}</option>)}
-            </select>
-            <button type="button" className="przycisk-ikona przycisk-ikona--niebezpieczny" title="Usuń urlop" onClick={() => repoUrlopow.usun(urlop.id)}><Trash2 aria-hidden="true" /></button>
-          </div>)}</div>}
-      </Karta>
-    </section>
+    <Karta>
+      <h2>Urlopy i dni wolne</h2>
+      {posortowaneUrlopy.length === 0
+        ? <PustyStan tytul="Brak zapisanych urlopów" opis="Dodaj zakres, aby pojawił się w kalendarzu Grafiku." />
+        : <div className="lista-urlopow">{posortowaneUrlopy.map((urlop) => <div className="lista-urlopow__wiersz" key={urlop.id}>
+          <div>
+            <strong>{ETYKIETY_TYPOW_URLOPU[urlop.typ]}</strong>
+            <small>{format(parseISO(urlop.dataOd), 'd MMM yyyy', { locale: pl })} – {format(parseISO(urlop.dataDo), 'd MMM yyyy', { locale: pl })}{urlop.opis ? ` · ${urlop.opis}` : ''}</small>
+          </div>
+          <select aria-label={`Status urlopu ${urlop.dataOd}–${urlop.dataDo}`} value={urlop.status} onChange={(e) => repoUrlopow.zapisz({ ...urlop, status: e.target.value as Urlop['status'], updatedAt: terazIso() })}>
+            {Object.entries(ETYKIETY_STATUSOW_URLOPU).map(([wartosc, etykieta]) => <option value={wartosc} key={wartosc}>{etykieta}</option>)}
+          </select>
+          <button type="button" className="przycisk-ikona przycisk-ikona--niebezpieczny" title="Usuń urlop" onClick={() => repoUrlopow.usun(urlop.id)}><Trash2 aria-hidden="true" /></button>
+        </div>)}</div>}
+    </Karta>
   </section>
 }
 
-export function WidokGrafiku() {
+function SekcjaTygodniaIWyjatkow({ zapisano }: { zapisano: (tresc: string) => void }) {
   const { dane: grafik, repozytorium: repoGrafiku } = useRepozytorium('grafikPracy')
   const { dane: wyjatki, repozytorium: repoWyjatkow } = useRepozytorium('wyjatkiGrafiku')
   const [formularz, ustawFormularz] = useState({ data: '', pracuje: true, od: '08:00', do: '16:00', opis: '' })
-  const [komunikat, ustawKomunikat] = useState('')
   const uporzadkowany = [...grafik].sort((a, b) => (a.dzienTygodnia === 0 ? 7 : a.dzienTygodnia) - (b.dzienTygodnia === 0 ? 7 : b.dzienTygodnia))
-
   const zmienGrafik = (wpis: GrafikPracy, zmiany: Partial<GrafikPracy>) => repoGrafiku.zapisz({ ...wpis, ...zmiany, updatedAt: terazIso() })
   const dodajWyjatek = async (zdarzenie: FormEvent) => {
     zdarzenie.preventDefault()
@@ -360,21 +308,32 @@ export function WidokGrafiku() {
     const wyjatek: WyjatekGrafiku = { ...utworzMetadane(), data: formularz.data, pracuje: formularz.pracuje, od: formularz.pracuje ? formularz.od : undefined, do: formularz.pracuje ? formularz.do : undefined, opis: formularz.opis || undefined }
     await repoWyjatkow.zapisz(wyjatek)
     ustawFormularz({ data: '', pracuje: true, od: '08:00', do: '16:00', opis: '' })
-    ustawKomunikat('Wyjątek grafiku zapisany.')
+    zapisano('Wyjątek grafiku zapisany.')
   }
-
-  return <div className="widok">
-    <NaglowekWidoku tytul="Grafik pracy" opis="Stałe godziny tygodnia, kalendarz, urlopy, polskie święta i wyjątki dla konkretnych dat. Planer traktuje rzeczywisty grafik pracy jako ograniczenie." />
-    {komunikat && <Komunikat typ="sukces">{komunikat}</Komunikat>}
-    <SekcjaKalendarzaGrafiku />
+  return <>
     <Karta>
       <h2>Standardowy tydzień</h2>
       <div className="grafik-tygodnia">{uporzadkowany.map((wpis) => <div className="grafik-wiersz" key={wpis.id}><label className="przelacznik"><input type="checkbox" checked={wpis.aktywny} onChange={(e) => zmienGrafik(wpis, { aktywny: e.target.checked })} /><span /></label><strong>{dni[wpis.dzienTygodnia]}</strong><input aria-label={`Od ${dni[wpis.dzienTygodnia]}`} type="time" disabled={!wpis.aktywny} value={wpis.od} onChange={(e) => zmienGrafik(wpis, { od: e.target.value })} /><span>–</span><input aria-label={`Do ${dni[wpis.dzienTygodnia]}`} type="time" disabled={!wpis.aktywny} value={wpis.do} onChange={(e) => zmienGrafik(wpis, { do: e.target.value })} /></div>)}</div>
     </Karta>
     <section className="siatka-dwie-kolumny">
-      <Karta><h2>Dodaj wyjątek</h2><form className="formularz" onSubmit={dodajWyjatek}><div className="pole--pelne"><PoleDaty etykieta="Data" wymagane wartosc={formularz.data} zmien={(wartosc) => ustawFormularz({ ...formularz, data: wartosc })} /></div><label className="pole pole--pelne pole-checkbox"><input type="checkbox" checked={formularz.pracuje} onChange={(e) => ustawFormularz({ ...formularz, pracuje: e.target.checked })} /><span>W tym dniu pracuję</span></label>{formularz.pracuje && <><PoleCzasu etykieta="Od" wartosc={formularz.od} zmien={(wartosc) => ustawFormularz({ ...formularz, od: wartosc })} /><PoleCzasu etykieta="Do" wartosc={formularz.do} zmien={(wartosc) => ustawFormularz({ ...formularz, do: wartosc })} /></>}<label className="pole pole--pelne"><span>Opis</span><input value={formularz.opis} onChange={(e) => ustawFormularz({ ...formularz, opis: e.target.value })} placeholder="np. urlop, krótszy dzień" /></label><button type="submit" className="przycisk przycisk--glowny pole--pelne">Dodaj wyjątek</button></form></Karta>
+      <Karta><h2>Dodaj wyjątek</h2><form className="formularz" onSubmit={dodajWyjatek}><div className="pole--pelne"><PoleDaty etykieta="Data" wymagane wartosc={formularz.data} zmien={(wartosc) => ustawFormularz({ ...formularz, data: wartosc })} /></div><label className="pole pole--pelne pole-checkbox"><input type="checkbox" checked={formularz.pracuje} onChange={(e) => ustawFormularz({ ...formularz, pracuje: e.target.checked })} /><span>W tym dniu pracuję</span></label>{formularz.pracuje && <><PoleCzasu etykieta="Od" wartosc={formularz.od} zmien={(wartosc) => ustawFormularz({ ...formularz, od: wartosc })} /><PoleCzasu etykieta="Do" wartosc={formularz.do} zmien={(wartosc) => ustawFormularz({ ...formularz, do: wartosc })} /></>}<label className="pole pole--pelne"><span>Opis</span><input value={formularz.opis} onChange={(e) => ustawFormularz({ ...formularz, opis: e.target.value })} placeholder="np. krótszy dzień" /></label><button type="submit" className="przycisk przycisk--glowny pole--pelne">Dodaj wyjątek</button></form></Karta>
       <Karta><h2>Wyjątki</h2>{wyjatki.length === 0 ? <PustyStan tytul="Brak wyjątków" opis="Obowiązuje standardowy tydzień." /> : <div className="lista-kompaktowa">{[...wyjatki].sort((a, b) => a.data.localeCompare(b.data)).map((wpis) => <div key={wpis.id}><div><strong>{wpis.data}</strong><small>{wpis.pracuje ? `${wpis.od}–${wpis.do}` : 'Dzień wolny'}{wpis.opis ? ` · ${wpis.opis}` : ''}</small></div><button className="przycisk-ikona przycisk-ikona--niebezpieczny" type="button" title="Usuń wyjątek" onClick={() => repoWyjatkow.usun(wpis.id)}><Trash2 aria-hidden="true" /></button></div>)}</div>}</Karta>
     </section>
+  </>
+}
+
+export function WidokGrafiku() {
+  const [zakladka, wybierzZakladke] = useZakladkaZAdresu(ZAKLADKI_GRAFIKU, 'kalendarz')
+  const [komunikat, ustawKomunikat] = useState('')
+  return <div className="widok">
+    <NaglowekWidoku tytul="Grafik pracy" opis="Godziny tygodnia, urlopy, polskie święta i wyjątki. Planer traktuje grafik jako ograniczenie." />
+    <Zakladki zakladki={ZAKLADKI_GRAFIKU} aktywna={zakladka} wybierz={(nowa) => { ustawKomunikat(''); wybierzZakladke(nowa) }} etykieta="Sekcje grafiku" idPanelu="grafik-panel" />
+    {komunikat && <Komunikat typ="sukces">{komunikat}</Komunikat>}
+    <PanelZakladki idPanelu="grafik-panel" aktywna={zakladka}>
+      {zakladka === 'kalendarz' && <SekcjaKalendarzaGrafiku />}
+      {zakladka === 'urlopy' && <SekcjaUrlopow zapisano={ustawKomunikat} />}
+      {zakladka === 'tydzien' && <SekcjaTygodniaIWyjatkow zapisano={ustawKomunikat} />}
+    </PanelZakladki>
   </div>
 }
 
