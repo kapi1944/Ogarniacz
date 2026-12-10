@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Check, Clock3, CreditCard, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, Clock3, CreditCard, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { WidokRejestru } from '../../components/WidokRejestru'
-import { Karta, Modal, NaglowekWidoku, PustyStan, Znacznik } from '../../components/Interfejs'
+import { Karta, Komunikat, Modal, NaglowekWidoku, PustyStan, Znacznik } from '../../components/Interfejs'
+import { MenuAkcji } from '../../components/MenuAkcji'
 import { dzisiajIso, terazIso, utworzMetadane } from '../../domain/fabryki'
 import type { DziennikNawyku, ListaZakupow, Miejsce, Nawyk, PlatnoscRachunku, PozycjaZakupow, Przypomnienie, Rachunek, Zadanie } from '../../domain/typy'
 import { useRepozytorium } from '../../hooks/useRepozytorium'
@@ -136,6 +137,7 @@ export function WidokZakupow() {
   const [aktywnaId, ustawAktywnaId] = useState<string>()
   const [listaModal, ustawListaModal] = useState<ListaZakupow | null>()
   const [komunikatZakupow, ustawKomunikatZakupow] = useState('')
+  const [edytowanaPozycja, ustawEdytowanaPozycja] = useState<{ pozycja: PozycjaZakupow; ilosc: string; cena: string }>()
   const aktywna = listy.find((lista) => lista.id === aktywnaId)
     ?? listy.find((lista) => lista.id === parametry.get('element'))
     ?? listy.find((lista) => lista.aktywna)
@@ -160,16 +162,37 @@ export function WidokZakupow() {
   }
 
   return <div className="widok">
-    {komunikatZakupow && <p className="tekst-pomocniczy">{komunikatZakupow}</p>}
     <NaglowekWidoku tytul="Zakupy" opis="Wiele list, ilości, kategorie, sklep i opcjonalny budżet." akcje={<button type="button" className="przycisk przycisk--glowny" onClick={() => ustawListaModal({ ...utworzMetadane(), nazwa: '', aktywna: true })}><Plus aria-hidden="true" />Nowa lista</button>} />
+    {komunikatZakupow && <Komunikat typ="sukces">{komunikatZakupow}</Komunikat>}
     {listy.length === 0 ? <PustyStan tytul="Brak list zakupów" opis="Utwórz pierwszą listę, aby szybko dodawać pozycje." akcja={<button type="button" className="przycisk przycisk--glowny" onClick={() => ustawListaModal({ ...utworzMetadane(), nazwa: '', aktywna: true })}>Utwórz listę</button>} /> : <>
       <div className="zakladki-list">{listy.map((lista) => <button type="button" className={lista.id === aktywna?.id ? 'aktywna' : ''} onClick={() => ustawAktywnaId(lista.id)} key={lista.id}>{lista.nazwa}<small>{pozycje.filter((x) => x.listaId === lista.id && !x.kupione).length}</small></button>)}</div>
-      {aktywna && <Karta>
-        <div className="naglowek-karty"><div><h2>{aktywna.nazwa}</h2><p>{[aktywna.sklep, aktywna.lokalizacja, aktywna.budzet ? `budżet ${aktywna.budzet.toFixed(2)} zł` : ''].filter(Boolean).join(' · ') || 'Bez dodatkowych ustawień'}</p><p>Plan: {sumaPlanowana.toFixed(2)} zł · rzeczywiście: {sumaRzeczywista.toFixed(2)} zł{aktywna.budzet ? ` · pozostało ${(aktywna.budzet - sumaRzeczywista).toFixed(2)} zł · wykorzystano ${Math.round((sumaRzeczywista / aktywna.budzet) * 100)}%` : ''}</p></div><div><button type="button" className="przycisk przycisk--tekstowy" disabled={sumaRzeczywista <= 0 || wydatki.some((wydatek) => wydatek.powiazanie?.typ === 'zakupy' && wydatek.powiazanie.id === aktywna.id)} onClick={() => void zapiszJakoWydatek()}>Zapisz jako wydatek</button><button type="button" className="przycisk przycisk--tekstowy" onClick={() => void skopiujListe()}>Utwórz na podstawie tej listy</button><button type="button" className="przycisk przycisk--tekstowy" onClick={() => ustawListaModal(aktywna)}>Edytuj</button><button type="button" className="przycisk-ikona przycisk-ikona--niebezpieczny" title="Usuń listę" onClick={() => repoList.usun(aktywna.id)}><Trash2 aria-hidden="true" /></button></div></div>
-        <form className="szybki-wpis" onSubmit={async (e) => { e.preventDefault(); const daneForm = new FormData(e.currentTarget); const nazwa = String(daneForm.get('nazwa')).trim(); if (!nazwa) return; const pozycja: PozycjaZakupow = { ...utworzMetadane(), listaId: aktywna.id, nazwa, ilosc: String(daneForm.get('ilosc') || '1'), jednostka: String(daneForm.get('jednostka') || '') || undefined, cenaPlanowana: daneForm.get('cenaPlanowana') ? Number(daneForm.get('cenaPlanowana')) : undefined, kategoria: String(daneForm.get('kategoria') || '') || undefined, kupione: false }; await repoPozycji.zapisz(pozycja); e.currentTarget.reset() }}><input name="nazwa" placeholder="Dodaj pozycję…" aria-label="Nazwa pozycji" /><input name="ilosc" placeholder="Ilość" defaultValue="1" aria-label="Ilość" /><input name="jednostka" placeholder="Jednostka" aria-label="Jednostka" /><input name="cenaPlanowana" type="number" step="0.01" min="0" placeholder="Plan zł" aria-label="Cena planowana" /><input name="kategoria" placeholder="Kategoria" aria-label="Kategoria" /><button type="submit" className="przycisk przycisk--glowny">Dodaj</button></form>
-        {elementy.length === 0 ? <PustyStan tytul="Lista jest pusta" opis="Dodaj pierwszą pozycję." /> : <div className="lista-zakupow">{elementy.map((pozycja) => <div className={pozycja.kupione ? 'kupione' : ''} key={pozycja.id}><button type="button" className="przycisk-check" onClick={() => repoPozycji.zapisz({ ...pozycja, kupione: !pozycja.kupione })}><Check aria-hidden="true" /></button><div><strong>{pozycja.nazwa}</strong><small>{[pozycja.kategoria, pozycja.jednostka].filter(Boolean).join(' · ')}</small></div><input aria-label={`Ilość ${pozycja.nazwa}`} value={pozycja.ilosc} onChange={(e) => repoPozycji.zapisz({ ...pozycja, ilosc: e.target.value })} /><input aria-label={`Cena rzeczywista ${pozycja.nazwa}`} type="number" step="0.01" min="0" placeholder="zł" value={pozycja.cenaRzeczywista ?? ''} onChange={(e) => repoPozycji.zapisz({ ...pozycja, cenaRzeczywista: e.target.value ? Number(e.target.value) : undefined })} /><button type="button" className="przycisk-ikona przycisk-ikona--niebezpieczny" onClick={() => repoPozycji.usun(pozycja.id)}><Trash2 aria-hidden="true" /></button></div>)}</div>}
+      {aktywna && <Karta klasa="lista-zakupow-karta">
+        <div className="naglowek-karty"><div><h2>{aktywna.nazwa}</h2><p>{[aktywna.sklep, aktywna.lokalizacja, aktywna.budzet ? `budżet ${aktywna.budzet.toFixed(2)} zł` : ''].filter(Boolean).join(' · ') || 'Bez dodatkowych ustawień'}</p><p>Plan: {sumaPlanowana.toFixed(2)} zł · wydano: {sumaRzeczywista.toFixed(2)} zł{aktywna.budzet ? ` · pozostało ${(aktywna.budzet - sumaRzeczywista).toFixed(2)} zł (${Math.round((sumaRzeczywista / aktywna.budzet) * 100)}%)` : ''}</p></div>
+          <MenuAkcji etykieta={`Akcje listy ${aktywna.nazwa}`} pozycje={[
+            { etykieta: 'Edytuj listę', akcja: () => ustawListaModal(aktywna) },
+            { etykieta: 'Utwórz na podstawie tej listy', akcja: () => void skopiujListe() },
+            { etykieta: 'Zapisz jako wydatek', akcja: () => void zapiszJakoWydatek(), niedostepna: sumaRzeczywista <= 0 || wydatki.some((wydatek) => wydatek.powiazanie?.typ === 'zakupy' && wydatek.powiazanie.id === aktywna.id) },
+            { etykieta: 'Usuń listę', akcja: () => void repoList.usun(aktywna.id), niebezpieczna: true },
+          ]} /></div>
+        <form className="szybki-wpis szybki-wpis--zakupy" onSubmit={async (e) => { e.preventDefault(); const formularz = e.currentTarget; const daneForm = new FormData(formularz); const nazwa = String(daneForm.get('nazwa')).trim(); if (!nazwa) return; const pozycja: PozycjaZakupow = { ...utworzMetadane(), listaId: aktywna.id, nazwa, ilosc: String(daneForm.get('ilosc') || '1'), jednostka: String(daneForm.get('jednostka') || '') || undefined, cenaPlanowana: daneForm.get('cenaPlanowana') ? Number(daneForm.get('cenaPlanowana')) : undefined, kategoria: String(daneForm.get('kategoria') || '') || undefined, kupione: false }; await repoPozycji.zapisz(pozycja); formularz.reset() }}>
+          <input name="nazwa" placeholder="Dodaj pozycję…" aria-label="Nazwa pozycji" /><input name="ilosc" placeholder="Ilość" defaultValue="1" aria-label="Ilość" /><button type="submit" className="przycisk przycisk--glowny">Dodaj</button>
+          <details className="szybki-wpis__wiecej"><summary>Jednostka, cena i kategoria</summary><div><input name="jednostka" placeholder="Jednostka" aria-label="Jednostka" /><input name="cenaPlanowana" type="number" step="0.01" min="0" placeholder="Plan zł" aria-label="Cena planowana" /><input name="kategoria" placeholder="Kategoria" aria-label="Kategoria" /></div></details>
+        </form>
+        {elementy.length === 0 ? <PustyStan tytul="Lista jest pusta" opis="Dodaj pierwszą pozycję." /> : <div className="lista-zakupow">{elementy.map((pozycja) => <div className={pozycja.kupione ? 'kupione' : ''} key={pozycja.id}>
+          <button type="button" className="przycisk-check" aria-label={`${pozycja.kupione ? 'Odznacz' : 'Kupione'}: ${pozycja.nazwa}`} aria-pressed={pozycja.kupione} onClick={() => repoPozycji.zapisz({ ...pozycja, kupione: !pozycja.kupione })}><Check aria-hidden="true" /></button>
+          <div><strong>{pozycja.nazwa}</strong><small>{[`${pozycja.ilosc}${pozycja.jednostka ? ` ${pozycja.jednostka}` : ''}`, pozycja.kategoria].filter(Boolean).join(' · ')}</small></div>
+          <span className="lista-zakupow__cena">{pozycja.cenaRzeczywista !== undefined ? `${pozycja.cenaRzeczywista.toFixed(2)} zł` : pozycja.cenaPlanowana !== undefined ? <small>plan {pozycja.cenaPlanowana.toFixed(2)} zł</small> : ''}</span>
+          <button type="button" className="przycisk-ikona" title="Ilość i cena" aria-label={`Ilość i cena: ${pozycja.nazwa}`} onClick={() => ustawEdytowanaPozycja({ pozycja, ilosc: pozycja.ilosc, cena: pozycja.cenaRzeczywista === undefined ? '' : String(pozycja.cenaRzeczywista) })}><Pencil aria-hidden="true" /></button>
+        </div>)}</div>}
       </Karta>}
     </>}
+    {edytowanaPozycja && <Modal tytul={edytowanaPozycja.pozycja.nazwa} zamknij={() => ustawEdytowanaPozycja(undefined)}>
+      <form className="formularz" onSubmit={async (e) => { e.preventDefault(); const { pozycja, ilosc, cena } = edytowanaPozycja; await repoPozycji.zapisz({ ...pozycja, ilosc: ilosc.trim() || '1', cenaRzeczywista: cena ? Number(cena.replace(',', '.')) : undefined }); ustawEdytowanaPozycja(undefined) }}>
+        <label className="pole"><span>Ilość</span><input value={edytowanaPozycja.ilosc} onChange={(e) => ustawEdytowanaPozycja({ ...edytowanaPozycja, ilosc: e.target.value })} /></label>
+        <label className="pole"><span>Cena rzeczywista (zł)</span><input inputMode="decimal" value={edytowanaPozycja.cena} onChange={(e) => ustawEdytowanaPozycja({ ...edytowanaPozycja, cena: e.target.value })} placeholder={edytowanaPozycja.pozycja.cenaPlanowana !== undefined ? `plan ${edytowanaPozycja.pozycja.cenaPlanowana.toFixed(2)}` : ''} /></label>
+        <div className="akcje-formularza pole--pelne"><button type="button" className="przycisk przycisk--niebezpieczny" onClick={async () => { await repoPozycji.usun(edytowanaPozycja.pozycja.id); ustawEdytowanaPozycja(undefined) }}><Trash2 aria-hidden="true" />Usuń pozycję</button><button type="submit" className="przycisk przycisk--glowny">Zapisz</button></div>
+      </form>
+    </Modal>}
     {listaModal && <FormularzListy lista={listaModal} zamknij={() => ustawListaModal(null)} zapisz={async (lista) => { await repoList.zapisz(lista); ustawAktywnaId(lista.id); ustawListaModal(null) }} />}
   </div>
 }

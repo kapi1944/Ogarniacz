@@ -497,7 +497,7 @@ th { color: var(--tekst-2); background: var(--panel-2); font-size: .68rem; lette
 .zakladki-list button { display: flex; align-items: center; gap: 7px; background: var(--panel); border-color: var(--obramowanie); }
 .zakladki-list small { display: grid; min-width: 19px; height: 19px; place-items: center; color: var(--tekst-2); background: var(--tlo); border-radius: 999px; }
 .lista-zakupow { display: grid; margin-top: 12px; }
-.lista-zakupow > div { display: grid; grid-template-columns: 30px 1fr 90px 36px; align-items: center; padding: 8px 4px; gap: 9px; border-bottom: 1px solid var(--obramowanie); }
+.lista-zakupow > div { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto 36px; align-items: center; padding: 8px 4px; gap: 9px; border-bottom: 1px solid var(--obramowanie); }
 .lista-zakupow > div.kupione { opacity: .58; }
 .lista-zakupow > div.kupione strong { text-decoration: line-through; }
 .lista-zakupow > div > div { display: flex; flex-direction: column; }
@@ -729,7 +729,7 @@ th { color: var(--tekst-2); background: var(--panel-2); font-size: .68rem; lette
   .grafik-wiersz input, .grafik-wiersz > span { grid-column: 2; }
   .blok-planu { align-items: flex-start; flex-wrap: wrap; }
   .blok-planu > div:nth-child(2) { min-width: 180px; }
-  .lista-zakupow > div { grid-template-columns: 30px 1fr 36px; }
+  .lista-zakupow > div { grid-template-columns: 30px minmax(0, 1fr) auto 36px; }
   .lista-zakupow input { grid-column: 2; }
   .wiadomosc { max-width: 94%; }
   .pasek-edytora { align-items: flex-start; flex-direction: column; gap: 4px; }
@@ -2890,4 +2890,19 @@ input[type="radio"] {
   .kafelki-nawigacji { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .kafelek-nawigacji { grid-template-columns: minmax(0, 1fr); min-height: 88px; padding: 10px; }
   .kafelek-nawigacji > svg { grid-row: auto; }
+}
+
+/* Zakupy: szybki wpis nazwa + ilość + Dodaj, reszta pól rozwijana; akcje listy w menu „⋯”. */
+.szybki-wpis--zakupy { grid-template-columns: minmax(0, 1fr) 72px auto; }
+.szybki-wpis__wiecej { grid-column: 1 / -1; }
+.szybki-wpis__wiecej summary { color: var(--tekst-2); font-size: .8rem; cursor: pointer; }
+.szybki-wpis__wiecej > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.szybki-wpis__wiecej input { min-width: 0; min-height: 38px; padding: 8px 10px; color: var(--tekst); background: var(--panel); border: 1px solid var(--obramowanie-mocne); border-radius: 7px; }
+.lista-zakupow-karta .naglowek-karty { align-items: flex-start; }
+.lista-zakupow__cena { font-size: .85rem; white-space: nowrap; }
+.lista-zakupow__cena small { color: var(--tekst-2); }
+@media (max-width: 720px) {
+  .szybki-wpis.szybki-wpis--zakupy { grid-template-columns: minmax(0, 1fr) 64px auto; }
+  .szybki-wpis__wiecej > div { grid-template-columns: 1fr 1fr; }
+  .szybki-wpis__wiecej > div > :last-child { grid-column: 1 / -1; }
 }
