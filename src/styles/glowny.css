@@ -2868,3 +2868,12 @@ input[type="radio"] {
 .kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-dzien--pracujacy { background: color-mix(in srgb, var(--akcent) 12%, var(--panel)); }
 .kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-grafiku__dzien--swieto { background: color-mix(in srgb, var(--blad-tlo) 75%, var(--panel)); }
 .kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-grafiku__dzien--urlop { background: color-mix(in srgb, var(--sukces-tlo) 80%, var(--panel)); }
+
+/* Dzisiaj: jeden plan dnia — grupy zaległych i spraw bez godziny w tej samej sekcji. */
+.plan-dnia__grupa { display: grid; gap: 6px; margin: 12px 0; padding-top: 10px; border-top: 1px solid var(--obramowanie); }
+.plan-dnia__grupa-naglowek { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-dnia__grupa-naglowek h3 { margin: 0; font-size: .95rem; }
+.podsumowanie-po-pracy summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; cursor: pointer; }
+.podsumowanie-po-pracy summary h2 { display: inline; margin: 0; font-size: 1.05rem; }
+.podsumowanie-po-pracy summary span { color: var(--tekst-2); font-size: .82rem; }
+.plan-dnia__wprowadzenie { grid-template-columns: minmax(0, 1fr); }
