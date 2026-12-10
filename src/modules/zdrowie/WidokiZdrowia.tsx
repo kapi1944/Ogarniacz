@@ -5,7 +5,7 @@ import { EdytorPolaRejestru, normalizujStarePolaRejestru, type DefinicjaPola } f
 import { useEffect, useState } from 'react'
 import { format } from 'date-fns'
 import { Link, useSearchParams } from 'react-router-dom'
-import { BellPlus, CalendarClock, ClipboardList, Edit3, FileText, History, Pill, Plus, ScanLine, ShieldAlert, Stethoscope, Trash2 } from 'lucide-react'
+import { BellPlus, CalendarClock, HeartPulse, ClipboardList, Edit3, FileText, History, Pill, Plus, ScanLine, ShieldAlert, Stethoscope, Trash2 } from 'lucide-react'
 import { WidokRejestru } from '../../components/WidokRejestru'
 import { Karta, Komunikat, Modal, ModalPotwierdzenia, NaglowekWidoku, PustyStan, Znacznik } from '../../components/Interfejs'
 import type { Repozytorium } from '../../data/Repozytorium'
@@ -54,7 +54,8 @@ export function WidokZdrowia() {
   const receptaDoRealizacji = recepty.find((recepta) => ['do_realizacji', 'czesciowo_zrealizowana'].includes(recepta.status))
   const aktywnaTerapia = terapie.find((terapia) => terapia.status === 'aktywna')
 
-  const kafelki = [
+  const kafelki: { adres: string; tytul: string; opis: string; ikona: typeof Pill; wyrozniony?: boolean }[] = [
+    { adres: '/zdrowie/samopoczucie', tytul: 'Jak się dziś czujesz?', opis: 'Zapisz obserwację lub krótką notatkę', ikona: HeartPulse, wyrozniony: true },
     { adres: '/zdrowie/leki', tytul: 'Leki', opis: leki.length ? `${leki.filter((lek) => lek.aktywny).length} aktywnych harmonogramów` : 'Dodaj harmonogram leków', ikona: Pill },
     { adres: '/zdrowie/wizyty', tytul: 'Wizyty', opis: najblizszaWizyta ? opisTerminu(najblizszaWizyta.data, najblizszaWizyta.godzina) : 'Brak umówionych wizyt', ikona: CalendarClock },
     { adres: '/zdrowie/dziennik-terapii', tytul: 'Dziennik terapii', opis: aktywnaTerapia ? aktywnaTerapia.nazwa : 'Dodaj terapię', ikona: ClipboardList },
@@ -67,7 +68,6 @@ export function WidokZdrowia() {
 
   return <div className="widok">
     <NaglowekWidoku tytul="Zdrowie" opis="Najważniejsze informacje i organizacja spraw zdrowotnych." />
-    <Karta><h2>Jak się dziś czujesz?</h2><p>Zapisz wybraną obserwację lub krótką notatkę.</p><Link className="przycisk przycisk--glowny" to="/zdrowie/samopoczucie">Otwórz dziennik samopoczucia</Link></Karta>
     <Karta><h2>Najbliższe / wymagające uwagi</h2><div className="lista-kompaktowa">
       {najblizszaWizyta && <div><div><Link to={`/zdrowie/wizyty?element=${najblizszaWizyta.id}`}><strong>Najbliższa wizyta: {najblizszaWizyta.nazwa}</strong></Link><small>{opisTerminu(najblizszaWizyta.data, najblizszaWizyta.godzina)}</small></div></div>}
       {najblizszaDawka && <div><div><Link to={`/zdrowie/leki?element=${najblizszaDawka.lek.id}`}><strong>Najbliższa dawka: {najblizszaDawka.lek.nazwa}</strong></Link><small>Dzisiaj o {najblizszaDawka.planowanaGodzina}</small></div></div>}
@@ -76,7 +76,7 @@ export function WidokZdrowia() {
       {aktywnaTerapia && <div><div><Link to={`/zdrowie/dziennik-terapii?element=${aktywnaTerapia.id}`}><strong>Aktywna terapia: {aktywnaTerapia.nazwa}</strong></Link></div></div>}
       {!najblizszaWizyta && !najblizszaDawka && wymagajaceDzialania.length === 0 && !receptaDoRealizacji && !aktywnaTerapia && <p className="tekst-pomocniczy">Brak spraw wymagających uwagi.</p>}
     </div></Karta>
-    <section className="strefy-pulpitu">{kafelki.map((kafelek) => { const Ikona = kafelek.ikona; return <Karta key={kafelek.adres} klasa="strefa-pulpitu"><div className="tytul-karty"><Ikona aria-hidden="true" /><span>{kafelek.tytul}</span></div><p>{kafelek.opis}</p><Link className="przycisk przycisk--drugorzedny" to={kafelek.adres}>Otwórz</Link></Karta> })}</section>
+    <nav className="kafelki-nawigacji" aria-label="Sekcje zdrowia">{kafelki.map((kafelek) => { const Ikona = kafelek.ikona; return <Link key={kafelek.adres} className={`kafelek-nawigacji${kafelek.wyrozniony ? ' kafelek-nawigacji--wyrozniony' : ''}`} to={kafelek.adres}><Ikona aria-hidden="true" /><strong>{kafelek.tytul}</strong><small>{kafelek.opis}</small></Link> })}</nav>
   </div>
 }
 

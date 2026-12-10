@@ -153,13 +153,12 @@ export function WidokMultimediow() {
       <p role="status">Materiały: {widoczne.length} z {materialy.length}. Duże miniatury wczytasz na żądanie.</p>
       {!materialy.length ? <PustyStan tytul="Katalog jest pusty" opis="Po dodaniu materiałów do GitHub odśwież bibliotekę." />
         : !widoczne.length ? <PustyStan tytul="Brak pasujących materiałów" opis="Zmień wyszukiwanie lub wyczyść filtry." akcja={<button className="przycisk" onClick={() => { ustawFraze(''); ustawKategorie(''); ustawStatus('') }}>Wyczyść filtry</button>} />
-          : <ul className="multimedia__galeria">{widoczne.map((material) => <li className="karta multimedia__karta" key={material.id}>
+          : <ul className="multimedia__galeria" aria-label="Materiały">{widoczne.map((material) => <li className="karta multimedia__karta" key={material.id}>
             <ObrazMaterialu key={material.sciezka + material.sha256} material={material} miniatura />
             <div className="multimedia__opis"><Znacznik wariant={material.status === 'OFICJALNE' ? 'sukces' : material.status === 'ARCHIWALNE' ? 'ostrzezenie' : 'neutralny'}>{etykietyStatusow[material.status]}</Znacznik>
-              <h2>{material.nazwa}</h2><p>{material.opis}</p><small>{material.kategoria} · {material.mime === 'image/png' ? 'PNG' : material.mime === 'image/x-icon' ? 'ICO' : material.mime} · {rozmiarPliku(material.rozmiarBajtow)}</small>
+              <h2><button type="button" className="multimedia__otworz" aria-label={`Podgląd i szczegóły: ${material.nazwa}`} onClick={() => { ustawWybrany(material); ustawKomunikat(undefined); ustawAdresDoSkopiowania('') }}>{material.nazwa}</button></h2>
+              <small>{material.kategoria} · {material.mime === 'image/png' ? 'PNG' : material.mime === 'image/x-icon' ? 'ICO' : material.mime} · {rozmiarPliku(material.rozmiarBajtow)}</small>
               {material.wymagaKlasyfikacji && <small>Wymaga klasyfikacji</small>}
-              <button type="button" className="przycisk" aria-label={`Podgląd i szczegóły: ${material.nazwa}`} onClick={() => { ustawWybrany(material); ustawKomunikat(undefined); ustawAdresDoSkopiowania('') }}>Podgląd i szczegóły</button>
-              {akcje(material)}
             </div>
           </li>)}</ul>}
     </>}
