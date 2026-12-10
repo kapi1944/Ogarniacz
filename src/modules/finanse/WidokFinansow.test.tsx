@@ -17,7 +17,7 @@ afterEach(async () => { cleanup(); await baza.transaction('rw', baza.tables, asy
 it('zapisuje offline kwotę i walutę, ponownie je odczytuje i pokazuje rozdzielone podsumowania', async () => {
   const repozytorium = pobierzRepozytorium('wydatki')
   await repozytorium.zapisz({ ...utworzMetadane('stara'), opis: 'Historyczne PLN', kwota: 100, data: dzisiajIso(), kategoria: 'Dom' })
-  const { unmount } = render(<MemoryRouter><WidokFinansow /></MemoryRouter>)
+  const { unmount } = render(<MemoryRouter initialEntries={['/finanse?zakladka=transakcje']}><WidokFinansow /></MemoryRouter>)
   await screen.findByText('Historyczne PLN')
   fireEvent.click(screen.getByRole('button', { name: 'Dodaj transakcję' }))
   const modal = within(screen.getByRole('dialog'))
@@ -31,10 +31,11 @@ it('zapisuje offline kwotę i walutę, ponownie je odczytuje i pokazuje rozdziel
   const zapisane = (await repozytorium.lista()).find((rekord) => rekord.opis === 'Zakup EUR')!
   expect(zapisane).toMatchObject({ kwota: 125.5, waluta: 'EUR' })
   expect((await repozytorium.pobierz('stara'))?.waluta).toBeUndefined()
+  fireEvent.click(screen.getByRole('tab', { name: 'Przegląd' }))
   expect(screen.getByText('Bilans okresu').parentElement?.textContent).toContain('-100,00')
   expect(screen.getByText('Transakcje EUR').parentElement?.textContent).toContain('125,50')
   unmount()
-  render(<MemoryRouter><WidokFinansow /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/finanse?zakladka=transakcje']}><WidokFinansow /></MemoryRouter>)
   const wiersz = (await screen.findByText('Zakup EUR')).closest('article')!
   fireEvent.click(within(wiersz).getByTitle('Edytuj'))
   expect(screen.getByRole('textbox', { name: /^Kwota/ })).toHaveProperty('value', '125.5')
@@ -75,7 +76,7 @@ it('czyta stare własne kwoty i zachowuje dokładny obiekt kwoty z walutą przez
 })
 
 it('tworzy raty z polskiej kwoty i daty oraz zachowuje obliczenia po nadpłacie', async () => {
-  render(<MemoryRouter><WidokFinansow /></MemoryRouter>)
+  render(<MemoryRouter initialEntries={['/finanse?zakladka=zobowiazania']}><WidokFinansow /></MemoryRouter>)
   fireEvent.click(screen.getAllByRole('button', { name: 'Dodaj zakup na raty' })[0])
   let formularz = within(screen.getByRole('dialog'))
   fireEvent.change(formularz.getByLabelText(/Opis zakupu/), { target: { value: 'Pralka' } })
@@ -102,11 +103,9 @@ it('tworzy raty z polskiej kwoty i daty oraz zachowuje obliczenia po nadpłacie'
   expect(raty.map((rata) => rata.kwota)).toEqual([400, 350, 350])
 })
 
-it.each([['Dodaj płatność stałą', 'Kwota'], ['Dodaj budżet', 'Limit']])('używa kwoty PLN w formularzu %s', async (przycisk, etykieta) => {
-  await pobierzRepozytorium('wydatki').zapisz({ ...utworzMetadane(), opis: 'Wpis kontrolny', kwota: 10, data: dzisiajIso(), kategoria: 'Dom' })
-  render(<MemoryRouter><WidokFinansow /></MemoryRouter>)
-  await screen.findByText('Wpis kontrolny')
-  fireEvent.click(screen.getAllByRole('button', { name: przycisk })[0])
+it.each([['Dodaj płatność stałą', 'Kwota', 'zobowiazania'], ['Dodaj budżet', 'Limit', 'budzety']])('używa kwoty PLN w formularzu %s', async (przycisk, etykieta, zakladka) => {
+  render(<MemoryRouter initialEntries={[`/finanse?zakladka=${zakladka}`]}><WidokFinansow /></MemoryRouter>)
+  fireEvent.click((await screen.findAllByRole('button', { name: przycisk }))[0])
   const pole = within(screen.getByRole('dialog')).getByRole('textbox', { name: new RegExp(etykieta) })
   fireEvent.change(pole, { target: { value: '125,50' } })
   expect(pole).toHaveValue('125,50')
@@ -114,4 +113,17 @@ it.each([['Dodaj płatność stałą', 'Kwota'], ['Dodaj budżet', 'Limit']])('u
   fireEvent.change(pole, { target: { value: '-1' } })
   expect(pole).toBeInvalid()
   expect(screen.queryByLabelText(`Waluta: ${etykieta}`)).toBeNull()
+})
+
+it('dzieli Finanse na zakładki i zapamiętuje wybraną w adresie', async () => {
+  await pobierzRepozytorium('wydatki').zapisz({ ...utworzMetadane(), opis: 'Kawa', kwota: 12, data: dzisiajIso(), kategoria: 'Jedzenie' })
+  render(<MemoryRouter><WidokFinansow /></MemoryRouter>)
+  expect(screen.getByRole('tab', { name: 'Przegląd' })).toHaveAttribute('aria-selected', 'true')
+  expect(screen.queryByRole('button', { name: 'Dodaj transakcję' })).toBeNull()
+  fireEvent.click(screen.getByRole('tab', { name: 'Kalendarz' }))
+  const dzien = await screen.findByRole('gridcell', { name: /wpisy: 1/ })
+  fireEvent.click(dzien)
+  expect(await screen.findByRole('link', { name: /Kawa/ })).toHaveAttribute('href', '/finanse?zakladka=transakcje')
+  fireEvent.click(screen.getByRole('tab', { name: 'Transakcje' }))
+  expect(await screen.findByText('Kawa')).toBeTruthy()
 })
