@@ -1,4 +1,4 @@
-import { cleanup as wyczysc, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup as wyczysc, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach as poKazdym, beforeEach, describe, expect, it, vi } from 'vitest'
 import { utworzMetadane } from '../../domain/fabryki'
@@ -61,21 +61,23 @@ describe('codzienny przepływ pracy', () => {
     expect(screen.getByText('Wpis znowu czeka w Poczekalni.')).toBeInTheDocument()
   })
 
-  it('zmienia priorytet, termin i projekt zadania bez otwierania formularza', async () => {
+  it('zmienia priorytet, termin i projekt zadania w oknie szybkiej zmiany jednym zapisem', async () => {
     const zadanie: Zadanie = { ...utworzMetadane('zadanie-1'), tytul: 'Przygotować ofertę', opis: '', status: 'otwarte', priorytet: 'normalny', tagi: [], podzadania: [], powiazania: [] }
     const projekt: Projekt = { ...utworzMetadane('projekt-1'), nazwa: 'Nowa strona', opis: '', status: 'aktywne', blokady: '', nastepneDzialanie: 'Ustalić zakres' }
     stan.zadania = [zadanie]
     stan.projekty = [projekt]
 
     render(<MemoryRouter><WidokZadan /></MemoryRouter>)
-    fireEvent.change(screen.getByLabelText('Priorytet zadania Przygotować ofertę'), { target: { value: 'wysoki' } })
-    fireEvent.change(screen.getByLabelText('Termin zadania Przygotować ofertę'), { target: { value: '2026-09-12' } })
-    fireEvent.change(screen.getByLabelText('Projekt zadania Przygotować ofertę'), { target: { value: projekt.id } })
+    expect(screen.queryByLabelText('Priorytet')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Zmień priorytet, termin lub projekt: Przygotować ofertę' }))
+    const okno = within(screen.getByRole('dialog'))
+    fireEvent.change(okno.getByLabelText('Priorytet'), { target: { value: 'wysoki' } })
+    fireEvent.change(okno.getByRole('textbox', { name: /Termin/ }), { target: { value: '12.09.2026' } })
+    fireEvent.change(okno.getByLabelText('Projekt'), { target: { value: projekt.id } })
+    fireEvent.click(okno.getByRole('button', { name: 'Zapisz' }))
 
-    await waitFor(() => expect(stan.zapiszZadanie).toHaveBeenCalledTimes(3))
-    expect(stan.zapiszZadanie).toHaveBeenNthCalledWith(1, expect.objectContaining({ priorytet: 'wysoki' }))
-    expect(stan.zapiszZadanie).toHaveBeenNthCalledWith(2, expect.objectContaining({ termin: '2026-09-12', dataElementu: '2026-09-12' }))
-    expect(stan.zapiszZadanie).toHaveBeenNthCalledWith(3, expect.objectContaining({ projektId: projekt.id }))
+    await waitFor(() => expect(stan.zapiszZadanie).toHaveBeenCalledTimes(1))
+    expect(stan.zapiszZadanie).toHaveBeenCalledWith(expect.objectContaining({ priorytet: 'wysoki', termin: '2026-09-12', dataElementu: '2026-09-12', projektId: projekt.id }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 

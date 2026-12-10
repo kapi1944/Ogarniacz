@@ -154,10 +154,11 @@ svg { width: 19px; height: 19px; flex: 0 0 auto; }
 .przycisk-konta svg { width: 16px; height: 16px; }
 .wiersz-konta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--obramowanie); }
 .zawartosc { width: 100%; max-width: 1760px; margin: 0 auto; padding: clamp(16px, 2.4vw, 30px); }
-.widok { display: grid; gap: 16px; min-width: 0; }
+.widok { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .naglowek-widoku { display: flex; align-items: flex-start; justify-content: space-between; min-height: 50px; padding-bottom: 4px; gap: 20px; border-bottom: 1px solid color-mix(in srgb, var(--obramowanie) 72%, transparent); }
 .naglowek-widoku p { margin: 0; color: var(--tekst-2); font-size: .9rem; }
-.naglowek-widoku__akcje { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.naglowek-widoku > div:first-child { min-width: 0; }
+.naglowek-widoku__akcje { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
 .przycisk, .przycisk-ikona, .przycisk-plus, .przycisk-szukaj { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: calc(7px * var(--gestosc)) 12px; color: var(--tekst); background: var(--panel); border: 1px solid var(--obramowanie-mocne); border-radius: var(--promien-pola); text-decoration: none; font-size: .83rem; font-weight: 650; cursor: pointer; transition: background var(--czas-animacji) ease, border-color var(--czas-animacji) ease, transform var(--czas-animacji) ease; }
 .przycisk:hover, .przycisk-ikona:hover, .przycisk-szukaj:hover { background: var(--panel-2); border-color: var(--akcent); }
@@ -712,7 +713,8 @@ th { color: var(--tekst-2); background: var(--panel-2); font-size: .68rem; lette
   .przycisk-szukaj { min-width: 36px; width: 36px; padding: 6px; }
   .przycisk-szukaj span, .przycisk-szukaj kbd, .przycisk-plus span { display: none; }
   .przycisk-plus { width: 38px; padding: 6px; }
-  .naglowek-widoku { flex-direction: column; gap: 12px; }
+  .naglowek-widoku { flex-direction: column; align-items: stretch; gap: 12px; }
+  .naglowek-widoku__akcje { justify-content: flex-start; }
   .siatka-teraz, .siatka-reakcji, .siatka-ustawien, .podsumowanie-finansowe { grid-template-columns: 1fr; }
   .strefy-pulpitu { grid-template-columns: minmax(0, 1fr); }
   .strefa-pulpitu--small, .strefa-pulpitu--medium, .strefa-pulpitu--large { grid-column: 1 / -1; }
