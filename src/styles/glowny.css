@@ -157,7 +157,6 @@ svg { width: 19px; height: 19px; flex: 0 0 auto; }
 .widok { display: grid; gap: 16px; min-width: 0; }
 .naglowek-widoku { display: flex; align-items: flex-start; justify-content: space-between; min-height: 50px; padding-bottom: 4px; gap: 20px; border-bottom: 1px solid color-mix(in srgb, var(--obramowanie) 72%, transparent); }
 .naglowek-widoku p { margin: 0; color: var(--tekst-2); font-size: .9rem; }
-.naglowek-widoku--sekcja h2 { margin: 0 0 4px; font-size: clamp(1.15rem, 1.8vw, 1.4rem); }
 .naglowek-widoku__akcje { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .przycisk, .przycisk-ikona, .przycisk-plus, .przycisk-szukaj { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: calc(7px * var(--gestosc)) 12px; color: var(--tekst); background: var(--panel); border: 1px solid var(--obramowanie-mocne); border-radius: var(--promien-pola); text-decoration: none; font-size: .83rem; font-weight: 650; cursor: pointer; transition: background var(--czas-animacji) ease, border-color var(--czas-animacji) ease, transform var(--czas-animacji) ease; }
@@ -2868,3 +2867,6 @@ input[type="radio"] {
 .kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-dzien--pracujacy { background: color-mix(in srgb, var(--akcent) 12%, var(--panel)); }
 .kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-grafiku__dzien--swieto { background: color-mix(in srgb, var(--blad-tlo) 75%, var(--panel)); }
 .kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-grafiku__dzien--urlop { background: color-mix(in srgb, var(--sukces-tlo) 80%, var(--panel)); }
+
+/* Nagłówek rejestru osadzonego jako sekcja ekranu (h2 pod jedynym h1 strony). */
+.naglowek-widoku--sekcja h2 { margin: 0 0 4px; font-size: clamp(1.15rem, 1.8vw, 1.4rem); }
