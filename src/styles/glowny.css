@@ -2869,3 +2869,6 @@ input[type="radio"] {
 .kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-dzien--pracujacy { background: color-mix(in srgb, var(--akcent) 12%, var(--panel)); }
 .kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-grafiku__dzien--swieto { background: color-mix(in srgb, var(--blad-tlo) 75%, var(--panel)); }
 .kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-grafiku__dzien--urlop { background: color-mix(in srgb, var(--sukces-tlo) 80%, var(--panel)); }
+
+/* Nagłówek rejestru osadzonego jako sekcja ekranu (h2 pod jedynym h1 strony). */
+.naglowek-widoku--sekcja h2 { margin: 0 0 4px; font-size: clamp(1.15rem, 1.8vw, 1.4rem); }

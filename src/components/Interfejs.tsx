@@ -3,11 +3,12 @@ import { AlertTriangle, Inbox, X } from 'lucide-react'
 import { useObslugaWstecz } from '../platform/obslugaWstecz'
 import { platforma } from '../platform/platforma'
 
-export function NaglowekWidoku({ tytul, opis, akcje }: { tytul: string; opis?: string; akcje?: ReactNode }) {
+export function NaglowekWidoku({ tytul, opis, akcje, poziom = 1 }: { tytul: string; opis?: string; akcje?: ReactNode; poziom?: 1 | 2 }) {
+  const Naglowek = poziom === 1 ? 'h1' : 'h2'
   return (
-    <header className="naglowek-widoku">
+    <header className={`naglowek-widoku${poziom === 2 ? ' naglowek-widoku--sekcja' : ''}`}>
       <div>
-        <h1>{tytul}</h1>
+        <Naglowek>{tytul}</Naglowek>
         {opis && <p>{opis}</p>}
       </div>
       {akcje && <div className="naglowek-widoku__akcje">{akcje}</div>}
