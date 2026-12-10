@@ -3,7 +3,8 @@ import { PoleDaty } from '../../components/PoleDaty'
 import { PoleLiczbowe } from '../../components/PoleLiczbowe'
 import { PoleAutouzupelniania } from '../../components/PoleAutouzupelniania'
 import { useMemo, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { PanelZakladki, Zakladki, useZakladkaZAdresu } from '../../components/Zakladki'
 import { Edit3, Plus } from 'lucide-react'
 import { Karta, Modal, NaglowekWidoku, PustyStan, Znacznik } from '../../components/Interfejs'
 import { WidokRejestru } from '../../components/WidokRejestru'
@@ -25,16 +26,13 @@ const ZAKLADKI = [
   { id: 'przeglad', etykieta: 'Przegląd' }, { id: 'kalendarz', etykieta: 'Kalendarz' }, { id: 'transakcje', etykieta: 'Transakcje' },
   { id: 'zobowiazania', etykieta: 'Stałe i raty' }, { id: 'budzety', etykieta: 'Budżety' }, { id: 'konta', etykieta: 'Konta' },
 ] as const
-type Zakladka = typeof ZAKLADKI[number]['id']
 
 function KartaBudzetow({ wykorzystanie }: { wykorzystanie: WykorzystanieBudzetu[] }) {
   return <Karta><h2>Budżety miesiąca</h2><div className="lista-kompaktowa">{wykorzystanie.map(({ budzet, wydano, pozostalo, procent }) => <div key={budzet.id}><div><strong>{budzet.nazwa}</strong><small>{formatujKwote(wydano)} z {formatujKwote(budzet.limit)} · pozostało {formatujKwote(pozostalo)}</small></div><Znacznik wariant={procent >= 100 ? 'blad' : procent >= 90 ? 'ostrzezenie' : procent >= 80 ? 'informacja' : 'neutralny'}>{procent}%</Znacznik></div>)}</div></Karta>
 }
 
 export function WidokFinansow() {
-  const [parametry, ustawParametry] = useSearchParams()
-  const zakladka: Zakladka = ZAKLADKI.some((pozycja) => pozycja.id === parametry.get('zakladka')) ? parametry.get('zakladka') as Zakladka : 'przeglad'
-  const wybierzZakladke = (nowa: Zakladka) => ustawParametry((obecne) => { const kolejne = new URLSearchParams(obecne); if (nowa === 'przeglad') kolejne.delete('zakladka'); else kolejne.set('zakladka', nowa); return kolejne }, { replace: true })
+  const [zakladka, wybierzZakladke] = useZakladkaZAdresu(ZAKLADKI, 'przeglad')
   const [miesiac, ustawMiesiac] = useState(dzisiajIso().slice(0, 7))
   const [formularzPlanuOtwarty, ustawFormularzPlanuOtwarty] = useState(false)
   const [formularzPlanu, ustawFormularzPlanu] = useState({ nazwa: '', kwotaCalkowita: '', liczbaRat: '', dataPierwszejRaty: dzisiajIso(), kategoria: '' })
@@ -95,10 +93,8 @@ export function WidokFinansow() {
 
   return <div className="widok finanse">
     <NaglowekWidoku tytul="Finanse" opis="Cash flow, zobowiązania, budżety, Pule i wspólne rozliczenia." akcje={zakladka === 'kalendarz' ? undefined : <label className="pole-inline"><span>Miesiąc</span><input type="month" value={miesiac} onChange={(e) => e.target.value && ustawMiesiac(e.target.value)} /></label>} />
-    <div className="segmenty finanse-zakladki" role="tablist" aria-label="Sekcje finansów">
-      {ZAKLADKI.map((pozycja) => <button key={pozycja.id} type="button" role="tab" id={`finanse-zakladka-${pozycja.id}`} aria-controls="finanse-panel" aria-selected={zakladka === pozycja.id} className={zakladka === pozycja.id ? 'aktywny' : ''} onClick={() => wybierzZakladke(pozycja.id)}>{pozycja.etykieta}</button>)}
-    </div>
-    <div className="widok" id="finanse-panel" role="tabpanel" aria-labelledby={`finanse-zakladka-${zakladka}`}>
+    <Zakladki zakladki={ZAKLADKI} aktywna={zakladka} wybierz={wybierzZakladke} etykieta="Sekcje finansów" idPanelu="finanse-panel" />
+    <PanelZakladki idPanelu="finanse-panel" aktywna={zakladka}>
     {zakladka === 'przeglad' && <>
       <div className="podsumowanie-finansowe"><Karta><small>Bilans okresu</small><strong className={cashFlow.bilansBiezacy < 0 ? 'tekst-bledu' : ''}>{formatujKwote(cashFlow.bilansBiezacy)}</strong></Karta><Karta><small>Przychody</small><strong>{formatujKwote(cashFlow.przychody)}</strong></Karta><Karta><small>Zobowiązania</small><strong>{formatujKwote(cashFlow.zobowiazania)}</strong></Karta><Karta><small>Prognoza końca miesiąca</small><strong className={cashFlow.prognozowanyBilans < 0 ? 'tekst-bledu' : ''}>{formatujKwote(cashFlow.prognozowanyBilans)}</strong></Karta></div>
       <div className="podsumowanie-finansowe"><Karta><small>Wydano</small><strong>{formatujKwote(suma)}</strong></Karta><Karta><small>Zaplanowane</small><strong>{formatujKwote(planowane)}</strong></Karta><Karta><small>Limit</small><strong>{limit ? formatujKwote(limit) : 'brak'}</strong></Karta><Karta><small>Pozostało po planie</small><strong className={limit && sumaKwot([limit, -suma, -planowane]) < 0 ? 'tekst-bledu' : ''}>{limit ? formatujKwote(sumaKwot([limit, -suma, -planowane])) : '—'}</strong></Karta></div>
@@ -130,7 +126,7 @@ export function WidokFinansow() {
     {zakladka === 'konta' && <>
       <WidokRejestru tytul="Konta i portfele" opis="Źródła środków używane przez transakcje i transfery." etykietaDodawania="Dodaj konto" dane={konta} repozytorium={repoKont} pola={[{ klucz: 'nazwa', etykieta: 'Nazwa', wymagane: true }, { klucz: 'typ', etykieta: 'Typ', typ: 'select', wymagane: true, opcje: [{ wartosc: 'gotowka', etykieta: 'Gotówka' }, { wartosc: 'konto', etykieta: 'Konto' }, { wartosc: 'karta_portfel', etykieta: 'Karta / portfel' }] }, { klucz: 'aktywne', etykieta: 'Stan', typ: 'select', wymagane: true, opcje: [{ wartosc: 'true', etykieta: 'Aktywne' }, { wartosc: 'false', etykieta: 'Nieaktywne' }] }]} zbuduj={(f, e) => ({ ...(e ?? utworzMetadane()), nazwa: f.nazwa.trim(), typ: (f.typ || 'konto') as KontoFinansowe['typ'], aktywne: f.aktywne !== 'false', updatedAt: terazIso() })} etykieta={(x) => x.nazwa} szczegoly={(x) => <><Znacznik>{x.typ.replace('_', ' / ')}</Znacznik><span>{x.aktywne ? 'aktywne' : 'nieaktywne'}</span></>} />
     </>}
-    </div>
+    </PanelZakladki>
     {formularzPlanuOtwarty && <Modal tytul="Dodaj zakup na raty" zamknij={() => ustawFormularzPlanuOtwarty(false)}><form className="formularz" onSubmit={zapiszPlanRat}><label className="pole pole--pelne"><span>Opis zakupu *</span><input required value={formularzPlanu.nazwa} onChange={(e) => ustawFormularzPlanu({ ...formularzPlanu, nazwa: e.target.value })} /></label><PoleKwoty etykieta="Kwota końcowa" wymagane min={0.01} krok={0.01} modelLiczbowy wartosc={formularzPlanu.kwotaCalkowita} zmien={(wartosc) => ustawFormularzPlanu({ ...formularzPlanu, kwotaCalkowita: wartosc })} /><PoleLiczbowe etykieta="Liczba rat" wymagane min={1} krok={1} wartosc={formularzPlanu.liczbaRat} zmien={(wartosc) => ustawFormularzPlanu({ ...formularzPlanu, liczbaRat: wartosc })} /><PoleDaty etykieta="Pierwsza rata" wymagane  wartosc={formularzPlanu.dataPierwszejRaty} zmien={(wartosc) => ustawFormularzPlanu({ ...formularzPlanu, dataPierwszejRaty: wartosc })} /><PoleAutouzupelniania etykieta="Kategoria" wymagane propozycje={propozycjeKategorii} wartosc={formularzPlanu.kategoria} zmien={(wartosc) => ustawFormularzPlanu({ ...formularzPlanu, kategoria: wartosc })} /><div className="akcje-formularza pole--pelne"><button className="przycisk przycisk--drugorzedny" type="button" onClick={() => ustawFormularzPlanuOtwarty(false)}>Anuluj</button><button className="przycisk przycisk--glowny" type="submit">Utwórz raty</button></div></form></Modal>}
     {wybranyPlan && <Modal tytul={`Raty: ${wybranyPlan.nazwa}`} zamknij={() => ustawWybranyPlanId(undefined)}><div className="lista-rekordow">{ratyWybranegoPlanu.map((rata) => <article className="rekord" key={rata.id}><div className="rekord__tresc"><h3>Rata {rata.numer}</h3><div className="rekord__szczegoly"><strong>{formatujKwote(rata.kwota)}</strong><span>{rata.data}</span>{rata.nadplata > 0 && <Znacznik>Nadpłata: {formatujKwote(rata.nadplata)}</Znacznik>}<Znacznik>{rata.status === 'zaplacona' ? 'opłacona' : 'planowana'}</Znacznik></div></div><button className="przycisk-ikona" type="button" title="Edytuj ratę" onClick={() => { ustawEdytowanaRate(rata); ustawFormularzRaty({ kwota: String(rata.kwota), nadplata: String(rata.nadplata), zaplacona: rata.status === 'zaplacona' }) }}><Edit3 aria-hidden="true" /></button></article>)}</div></Modal>}
     {edytowanaRata && <Modal tytul={`Edytuj ratę ${edytowanaRata.numer}`} zamknij={() => ustawEdytowanaRate(undefined)}><form className="formularz" onSubmit={zapiszRate}><div><PoleKwoty etykieta="Wysokość raty" wymagane min={0} krok={0.01} modelLiczbowy wartosc={formularzRaty.kwota} zmien={(wartosc) => ustawFormularzRaty({ ...formularzRaty, kwota: wartosc })} /></div><div><PoleKwoty etykieta="Nadpłata" wymagane min={0} krok={0.01} modelLiczbowy wartosc={formularzRaty.nadplata} zmien={(wartosc) => ustawFormularzRaty({ ...formularzRaty, nadplata: wartosc })} /><small>Nadpłata obniży równo kolejne nieopłacone raty.</small></div><label className="pole pole-checkbox pole--pelne"><input type="checkbox" checked={formularzRaty.zaplacona} onChange={(e) => ustawFormularzRaty({ ...formularzRaty, zaplacona: e.target.checked })} /><span>Rata opłacona</span></label><div className="akcje-formularza pole--pelne"><button className="przycisk przycisk--drugorzedny" type="button" onClick={() => ustawEdytowanaRate(undefined)}>Anuluj</button><button className="przycisk przycisk--glowny" type="submit">Zapisz ratę</button></div></form></Modal>}

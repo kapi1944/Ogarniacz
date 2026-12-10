@@ -2850,3 +2850,20 @@ input[type="radio"] {
 .samopoczucie-wpis p { white-space: pre-wrap; }
 .samopoczucie-obserwacje { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 12px; }
 .samopoczucie-obserwacje small { display: block; }
+
+/* Grafik pracy: kompaktowy kalendarz miesiąca i szczegóły wybranego dnia. */
+.kalendarz-grafiku-uklad { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.legenda-kalendarza--praca { background: color-mix(in srgb, var(--akcent) 18%, var(--panel)); border-color: color-mix(in srgb, var(--akcent) 45%, var(--obramowanie)); }
+.kalendarz-grafiku .kalendarz-grafiku__legenda { justify-content: center; }
+.kalendarz-grafiku__godziny { color: var(--tekst-2); font-size: .66rem; line-height: 1; }
+.kalendarz-grafiku__tytul-dnia { margin: 0 0 8px; font-size: 1.05rem; }
+.kalendarz-grafiku__tytul-dnia::first-letter { text-transform: uppercase; }
+.kalendarz-grafiku__szczegoly { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; margin: 0 0 10px; }
+.kalendarz-grafiku__szczegoly dt { color: var(--tekst-2); font-size: .8rem; }
+.kalendarz-grafiku__szczegoly dd { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; font-weight: 600; }
+@media (max-width: 900px) {
+  .kalendarz-grafiku-uklad { grid-template-columns: 1fr; }
+}
+.kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-dzien--pracujacy { background: color-mix(in srgb, var(--akcent) 12%, var(--panel)); }
+.kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-grafiku__dzien--swieto { background: color-mix(in srgb, var(--blad-tlo) 75%, var(--panel)); }
+.kalendarz-grafiku .kalendarz-miesiaca__dzien.kalendarz-grafiku__dzien--urlop { background: color-mix(in srgb, var(--sukces-tlo) 80%, var(--panel)); }

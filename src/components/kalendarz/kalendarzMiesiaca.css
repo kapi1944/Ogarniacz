@@ -1,0 +1,16 @@
+.kalendarz-miesiaca { display: grid; gap: 10px; min-width: 0; }
+.kalendarz-miesiaca__naglowek { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kalendarz-miesiaca__naglowek h2 { margin: 0; font-size: 1.1rem; text-transform: capitalize; }
+.kalendarz-miesiaca__akcje { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.kalendarz-miesiaca__siatka { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.kalendarz-miesiaca__dzien-tygodnia { padding: 2px 0; color: var(--tekst-2); font-size: .72rem; text-align: center; }
+.kalendarz-miesiaca__dzien { display: flex; min-width: 0; min-height: 54px; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 2px; padding: 5px 6px; overflow: hidden; color: var(--tekst); background: var(--panel-2); border: 1px solid var(--obramowanie); border-radius: 8px; cursor: pointer; font: inherit; text-align: left; }
+.kalendarz-miesiaca__dzien:hover:not(:disabled), .kalendarz-miesiaca__dzien:focus-visible { border-color: var(--akcent); }
+.kalendarz-miesiaca__dzien--poza { opacity: .35; cursor: default; }
+.kalendarz-miesiaca__dzien--dzisiaj .kalendarz-miesiaca__numer { color: var(--akcent); font-weight: 700; }
+.kalendarz-miesiaca__dzien--wybrany { outline: 2px solid var(--akcent); outline-offset: -2px; }
+.kalendarz-miesiaca__numer { font-size: .85rem; }
+
+@media (max-width: 560px) {
+  .kalendarz-miesiaca__dzien { min-height: 46px; padding: 4px; align-items: center; }
+}

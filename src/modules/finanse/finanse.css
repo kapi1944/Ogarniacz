@@ -1,5 +1,3 @@
-.finanse-zakladki { position: sticky; top: var(--pasek, 0); z-index: 2; padding: 5px; background: var(--panel); border: 1px solid var(--obramowanie); border-radius: var(--promien-karty); }
-.finanse-zakladki button { min-height: 38px; font-size: .82rem; }
 .finanse-skroty { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .finanse-skroty .karta { display: flex; flex-direction: column; gap: 6px; }
 .finanse-skroty .karta p { margin: 0; color: var(--tekst-2); }
@@ -8,21 +6,11 @@
 .finanse-uwaga { margin: 0; color: var(--tekst-2); font-size: .8rem; }
 
 .kalendarz-finansow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.kalendarz-finansow__naglowek { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.kalendarz-finansow__naglowek h2 { margin: 0; font-size: 1.1rem; text-transform: capitalize; }
-.kalendarz-finansow__legenda { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.kalendarz-finansow__legenda { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .kalendarz-finansow__filtr { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; color: var(--tekst-2); background: transparent; border: 1px solid var(--obramowanie); border-radius: 999px; cursor: pointer; font-size: .76rem; }
 .kalendarz-finansow__filtr.aktywny { color: var(--tekst); background: var(--panel-2); }
 .kalendarz-finansow__filtr:not(.aktywny) .kalendarz-finansow__kropka { opacity: .3; }
 .kalendarz-finansow__filtr small { color: var(--tekst-2); }
-.kalendarz-finansow__siatka { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.kalendarz-finansow__dzien-tygodnia { padding: 2px 0; color: var(--tekst-2); font-size: .72rem; text-align: center; }
-.kalendarz-finansow__dzien { display: flex; min-width: 0; min-height: 54px; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 5px 6px; color: var(--tekst); background: var(--panel-2); border: 1px solid var(--obramowanie); border-radius: 8px; cursor: pointer; font: inherit; }
-.kalendarz-finansow__dzien:hover:not(:disabled), .kalendarz-finansow__dzien:focus-visible { border-color: var(--akcent); }
-.kalendarz-finansow__dzien--poza { opacity: .35; cursor: default; }
-.kalendarz-finansow__dzien--dzisiaj .kalendarz-finansow__numer { color: var(--akcent); font-weight: 700; }
-.kalendarz-finansow__dzien--wybrany { background: var(--akcent-jasny); outline: 2px solid var(--akcent); outline-offset: -2px; }
-.kalendarz-finansow__numer { font-size: .85rem; }
 .kalendarz-finansow__kropki { display: flex; flex-wrap: wrap; gap: 3px; }
 .kalendarz-finansow__kropka { display: inline-block; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; }
 .kalendarz-finansow__kropka--transakcje { background: #1d9e75; }
@@ -48,12 +36,9 @@
   .finanse .podsumowanie-finansowe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
-  .finanse-zakladki { position: static; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .finanse-zakladki button { white-space: normal; }
   .finanse .podsumowanie-finansowe strong { font-size: 1.05rem; overflow-wrap: anywhere; }
 }
 @media (max-width: 560px) {
   .finanse-skroty { grid-template-columns: 1fr; }
-  .kalendarz-finansow__dzien { min-height: 44px; padding: 4px; align-items: center; }
   .kalendarz-finansow__kropka { width: 6px; height: 6px; }
 }

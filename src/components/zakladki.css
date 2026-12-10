@@ -1,0 +1,8 @@
+.zakladki-widoku { position: sticky; top: var(--pasek, 0); z-index: 2; padding: 5px; background: var(--panel); border: 1px solid var(--obramowanie); border-radius: var(--promien-karty); }
+.zakladki-widoku button { min-height: 38px; font-size: .82rem; }
+
+@media (max-width: 700px) {
+  /* Na telefonie wszystkie zakładki są widoczne naraz: do 3 w rzędzie. */
+  .zakladki-widoku { position: static; display: grid; grid-template-columns: repeat(var(--kolumny-zakladek, 3), minmax(0, 1fr)); }
+  .zakladki-widoku button { white-space: normal; }
+}
