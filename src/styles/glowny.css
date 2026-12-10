@@ -2879,5 +2879,19 @@ input[type="radio"] {
 .podsumowanie-po-pracy summary span { color: var(--tekst-2); font-size: .82rem; }
 .plan-dnia__wprowadzenie { grid-template-columns: minmax(0, 1fr); }
 
+/* Kafelki nawigacji do podsekcji modułu: cały kafelek jest odnośnikiem. */
+.kafelki-nawigacji { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+.kafelek-nawigacji { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; gap: 2px 10px; min-height: 72px; padding: 12px 14px; color: var(--tekst); background: var(--panel); border: 1px solid var(--obramowanie); border-radius: var(--promien-karty); text-decoration: none; }
+.kafelek-nawigacji:hover, .kafelek-nawigacji:focus-visible { border-color: var(--akcent); background: color-mix(in srgb, var(--akcent-jasny) 35%, var(--panel)); }
+.kafelek-nawigacji > svg { grid-row: 1 / 3; width: 22px; height: 22px; color: var(--akcent); }
+.kafelek-nawigacji strong { font-size: .92rem; overflow-wrap: anywhere; }
+.kafelek-nawigacji small { color: var(--tekst-2); font-size: .76rem; overflow-wrap: anywhere; }
+.kafelek-nawigacji--wyrozniony { grid-column: 1 / -1; border-color: color-mix(in srgb, var(--akcent) 45%, var(--obramowanie)); background: color-mix(in srgb, var(--akcent-jasny) 45%, var(--panel)); }
+@media (max-width: 560px) {
+  .kafelki-nawigacji { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kafelek-nawigacji { grid-template-columns: minmax(0, 1fr); min-height: 88px; padding: 10px; }
+  .kafelek-nawigacji > svg { grid-row: auto; }
+}
+
 /* Nagłówek rejestru osadzonego jako sekcja ekranu (h2 pod jedynym h1 strony). */
 .naglowek-widoku--sekcja h2 { margin: 0 0 4px; font-size: clamp(1.15rem, 1.8vw, 1.4rem); }

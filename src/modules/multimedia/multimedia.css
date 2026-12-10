@@ -1,17 +1,24 @@
 .multimedia { min-width: 0; }
 .multimedia__zrodlo { color: var(--tekst-2); overflow-wrap: anywhere; }
 .multimedia__filtry { display: grid; grid-template-columns: minmax(160px, 2fr) repeat(2, minmax(140px, 1fr)); gap: 12px; margin-block: 20px 12px; }
-.multimedia__galeria { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 20px; list-style: none; margin: 0; padding: 0; }
-.multimedia__karta { display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; }
+.multimedia__galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
+.multimedia__karta { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; }
+.multimedia__karta:hover, .multimedia__karta:focus-within { border-color: var(--akcent); }
+/* Cały kafelek otwiera podgląd; przycisk wczytania miniatury leży nad tą warstwą. */
+.multimedia__otworz { padding: 0; color: inherit; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.multimedia__otworz::after { content: ''; position: absolute; inset: 0; }
+.multimedia__otworz:focus-visible { outline: none; }
+.multimedia__karta:has(.multimedia__otworz:focus-visible) { outline: 2px solid var(--akcent); outline-offset: 2px; }
+.multimedia__zaladuj { position: relative; z-index: 1; }
 .multimedia__obraz { display: grid; place-items: center; min-height: 150px; padding: 16px; background: var(--panel-2); border-radius: var(--promien-karty); }
 .multimedia__obraz img { display: block; max-width: 100%; max-height: 45vh; object-fit: contain; }
-.multimedia__obraz--miniatura { height: 190px; border-radius: 0; border-bottom: 1px solid var(--obramowanie); }
-.multimedia__obraz--miniatura img { max-height: 158px; }
+.multimedia__obraz--miniatura { height: 140px; padding: 10px; border-radius: 0; border-bottom: 1px solid var(--obramowanie); }
+.multimedia__obraz--miniatura img { max-height: 118px; }
 .multimedia__zaladuj, .multimedia__zastepnik { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--tekst-2); }
 .multimedia__zaladuj { width: 100%; min-height: 140px; background: transparent; border: 1px dashed var(--obramowanie-mocne); border-radius: var(--promien-pola); cursor: pointer; }
 .multimedia__zaladuj svg, .multimedia__zastepnik > svg { width: 32px; height: 32px; color: var(--akcent); }
-.multimedia__opis { display: flex; flex-direction: column; align-items: flex-start; flex: 1; gap: 10px; padding: 18px; overflow-wrap: anywhere; }
-.multimedia__opis h2 { margin: 0; font-size: 1.05rem; }
+.multimedia__opis { display: flex; flex-direction: column; align-items: flex-start; flex: 1; gap: 6px; padding: 12px; overflow-wrap: anywhere; }
+.multimedia__opis h2 { margin: 0; font-size: .95rem; line-height: 1.3; }
 .multimedia__opis p { margin: 0; color: var(--tekst-2); }
 .multimedia__opis > small { color: var(--tekst-2); }
 .multimedia__opis > .przycisk { margin-top: auto; }
@@ -25,7 +32,9 @@
 .multimedia__ostrzezenie { color: var(--ostrzezenie); }
 .multimedia__adres { margin-block: 12px; }
 @media (max-width: 650px) {
-  .multimedia__filtry { grid-template-columns: 1fr; }
+  .multimedia__filtry { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-block: 12px 8px; }
+  .multimedia__filtry > :first-child { grid-column: 1 / -1; }
+  .multimedia__zaladuj { min-height: 100px; }
   .multimedia__techniczne dl { grid-template-columns: 1fr; gap: 4px; }
   .multimedia__techniczne dd { margin-bottom: 8px; }
   .multimedia__akcje > .przycisk { flex: 1 1 140px; }

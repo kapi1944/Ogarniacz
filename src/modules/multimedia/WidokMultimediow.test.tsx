@@ -84,7 +84,8 @@ it('blokuje podwójne pobranie, rozróżnia anulowanie i pokazuje błąd integra
   let zakoncz!: (wynik: { status: 'anulowano' }) => void
   zapisz.mockImplementationOnce(() => new Promise((rozwiaz) => { zakoncz = rozwiaz }))
   render(<WidokMultimediow />)
-  const przycisk = (await screen.findAllByRole('button', { name: 'Pobierz oryginał' }))[0]
+  fireEvent.click((await screen.findAllByRole('button', { name: /Podgląd i szczegóły:/ }))[0])
+  const przycisk = within(screen.getByRole('dialog')).getByRole('button', { name: 'Pobierz oryginał' })
   fireEvent.click(przycisk)
   expect(przycisk).toBeDisabled()
   await vi.waitFor(() => expect(zapisz).toHaveBeenCalledOnce())
@@ -101,5 +102,7 @@ it('dla nowego formatu bez podglądu pokazuje ikonę i pozostawia pobieranie', a
   pobierzKatalog.mockResolvedValueOnce({ ...odpowiedz, katalog: { ...katalog, materialy: [{ ...katalog.materialy[0], mime: 'application/pdf', sciezka: 'multimedia/ulotka.pdf', sciezkaMiniatury: undefined }] } })
   render(<WidokMultimediow />)
   expect(await screen.findByText('Brak podglądu tego formatu')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Pobierz oryginał' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Pobierz oryginał' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Podgląd i szczegóły:/ }))
+  expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Pobierz oryginał' })).toBeEnabled()
 })
