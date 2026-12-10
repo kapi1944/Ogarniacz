@@ -29,6 +29,8 @@ interface Wlasciwosci<T extends EncjaBazowa> {
   wybranyElementId?: string
   poZapisie?: (element: T, poprzedni?: T) => Promise<void>
   pustyStan?: { tytul: string; opis: string }
+  /** 2 — rejestr osadzony jako sekcja ekranu, który ma już własny nagłówek h1. */
+  poziomNaglowka?: 1 | 2
 }
 
 export function WidokRejestru<T extends EncjaBazowa>(wlasciwosci: Wlasciwosci<T>) {
@@ -105,6 +107,7 @@ export function WidokRejestru<T extends EncjaBazowa>(wlasciwosci: Wlasciwosci<T>
   return (
     <div className="widok">
       <NaglowekWidoku
+        poziom={wlasciwosci.poziomNaglowka}
         tytul={wlasciwosci.tytul}
         opis={wlasciwosci.opis}
         akcje={<>{konfiguracjaWlasciwosci.sterowanie}<button type="button" className="przycisk przycisk--glowny" onClick={() => otworz()}><Plus aria-hidden="true" />{wlasciwosci.etykietaDodawania}</button></>}

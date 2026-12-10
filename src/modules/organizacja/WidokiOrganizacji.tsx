@@ -8,36 +8,59 @@ import type { DziennikNawyku, ListaZakupow, Miejsce, Nawyk, PlatnoscRachunku, Po
 import { useRepozytorium } from '../../hooks/useRepozytorium'
 import { podsumowanieRegularnosciNawyku, statystykaNawyku } from '../../services/NawykiService'
 import { nastepnaData } from '../../services/PowtarzanieService'
-import { aktywnePrzypomnienia, nadchodzacePrzypomnienia, odroczPrzypomnienie, zakonczPrzypomnienie, zapiszPowiazanePrzypomnienie } from '../../services/PrzypomnieniaService'
+import { aktywnePrzypomnienia, czasUruchomienia, nadchodzacePrzypomnienia, odroczPrzypomnienie, zakonczPrzypomnienie, zapiszPowiazanePrzypomnienie } from '../../services/PrzypomnieniaService'
 import { ukonczZadanie, utworzZadanie } from '../../services/ZadaniaService'
 import { przygotujWydatekZeZrodla } from '../../services/FinanseService'
 import { pobierzSprawyWedlugMiejsca } from '../../services/MiejscaService'
+import { PanelZakladki, Zakladki } from '../../components/Zakladki'
+import { useZakladkaZAdresu } from '../../hooks/useZakladkaZAdresu'
+import { NAZWY_MODULOW } from '../../domain/nazwyModulow'
+import { sciezkaDlaSourceRef } from '../../platform/trasy'
 
 function mnoznikIlosci(ilosc: string): number {
   const wartosc = ilosc.trim().replace(',', '.')
   return /^\d+(?:\.\d+)?$/.test(wartosc) ? Number(wartosc) : 1
 }
 
+const ZAKLADKI_PRZYPOMNIEN = [
+  { id: 'reakcja', etykieta: 'Do reakcji' }, { id: 'nadchodzace', etykieta: 'Nadchodzące' }, { id: 'wszystkie', etykieta: 'Wszystkie' },
+] as const
+
+const formatCzasuPrzypomnienia = new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+/** Źródło przypomnienia jako nazwa modułu z odnośnikiem, zamiast technicznego identyfikatora. */
+function ZrodloPrzypomnienia({ element }: { element: Przypomnienie }) {
+  if (!element.zrodlo) return <span>samodzielne</span>
+  return <Link to={sciezkaDlaSourceRef(element.zrodlo, element.id)}>{NAZWY_MODULOW[element.zrodlo.typ] ?? 'Źródło'}</Link>
+}
+
 export function WidokPrzypomnien() {
   const [parametryAdresu] = useSearchParams()
   const { dane, repozytorium } = useRepozytorium('przypomnienia')
   const aktywne = aktywnePrzypomnienia(dane)
-  const nadchodzace = nadchodzacePrzypomnienia(dane).slice(0, 6)
+  const nadchodzace = nadchodzacePrzypomnienia(dane)
+  const [zakladka, wybierzZakladke] = useZakladkaZAdresu(ZAKLADKI_PRZYPOMNIEN, parametryAdresu.has('element') ? 'wszystkie' : 'reakcja')
+  const zakladki = ZAKLADKI_PRZYPOMNIEN.map((pozycja) => ({ ...pozycja, etykieta: pozycja.id === 'reakcja' && aktywne.length ? `${pozycja.etykieta} (${aktywne.length})` : pozycja.id === 'nadchodzace' && nadchodzace.length ? `${pozycja.etykieta} (${nadchodzace.length})` : pozycja.etykieta }))
   const zakoncz = async (element: Przypomnienie) => {
     const wynik = zakonczPrzypomnienie(element)
     if (wynik.nastepne) await repozytorium.zapiszWiele([wynik.wykonane, wynik.nastepne])
     else await repozytorium.zapisz(wynik.wykonane)
   }
+  const czas = (element: Przypomnienie) => { const data = czasUruchomienia(element); return data ? formatCzasuPrzypomnienia.format(data) : 'bez czasu' }
   return <div className="widok">
-    <NaglowekWidoku tytul="Centrum przypomnień" opis="Wspólny system reakcji dla wszystkich modułów. Powiadomienie wewnątrz aplikacji działa niezależnie od Notification API." />
-    <Karta klasa={aktywne.length ? 'karta--ostrzezenie' : ''}>
-      <div className="naglowek-karty"><div><h2>Wymagają reakcji</h2><p>{aktywne.length} aktywnych przypomnień</p></div></div>
-      {aktywne.length === 0 ? <PustyStan tytul="Brak aktywnych przypomnień" opis="Nic nie wymaga teraz reakcji." /> : <div className="lista-rekordow lista-rekordow--wewnetrzna">{aktywne.map((element) => <article className="rekord" key={element.id}><div className="rekord__tresc"><h3>{element.tytul}</h3><div className="rekord__szczegoly"><Znacznik wariant={element.priorytet === 'krytyczny' ? 'blad' : element.priorytet === 'wysoki' ? 'ostrzezenie' : 'neutralny'}>{element.priorytet}</Znacznik><span>{element.stan}</span></div></div><div className="rekord__akcje"><button type="button" className="przycisk przycisk--maly" onClick={() => repozytorium.zapisz(odroczPrzypomnienie(element, 15))}><Clock3 aria-hidden="true" />15 min</button><button type="button" className="przycisk przycisk--maly" onClick={() => repozytorium.zapisz(odroczPrzypomnienie(element, 60))}>1 godz.</button><button type="button" className="przycisk-ikona przycisk-ikona--sukces" title="Zrobione" onClick={() => zakoncz(element)}><Check aria-hidden="true" /></button></div></article>)}</div>}
-    </Karta>
-    <Karta><div className="naglowek-karty"><div><h2>Nadchodzące</h2><p>Najbliższe 7 dni wraz z rekordem źródłowym.</p></div></div>{nadchodzace.length === 0 ? <p className="tekst-pomocniczy">Brak nadchodzących przypomnień.</p> : <div className="lista-kompaktowa">{nadchodzace.map((element) => <div key={element.id}><div><strong>{element.tytul}</strong><small>{new Date(element.odroczoneDo ?? element.czas!).toLocaleString('pl-PL')} · {element.zrodlo ? `${element.zrodlo.typ}: ${element.zrodlo.id}` : 'samodzielne przypomnienie'}</small></div></div>)}</div>}</Karta>
-    <WidokRejestru
+    <NaglowekWidoku tytul="Przypomnienia" opis="Wspólne przypomnienia wszystkich modułów: co wymaga reakcji teraz i co nadchodzi w ciągu tygodnia." />
+    <Zakladki zakladki={zakladki} aktywna={zakladka} wybierz={wybierzZakladke} etykieta="Sekcje przypomnień" idPanelu="przypomnienia-panel" />
+    <PanelZakladki idPanelu="przypomnienia-panel" aktywna={zakladka}>
+    {zakladka === 'reakcja' && (aktywne.length === 0
+      ? <PustyStan tytul="Nic nie wymaga reakcji" opis={nadchodzace.length ? `W ciągu tygodnia czeka ${nadchodzace.length} przypomnień.` : 'Nie masz zaplanowanych przypomnień na najbliższy tydzień.'} akcja={nadchodzace.length ? <button type="button" className="przycisk" onClick={() => wybierzZakladke('nadchodzace')}>Pokaż nadchodzące</button> : undefined} />
+      : <div className="lista-rekordow">{aktywne.map((element) => <article className="rekord" key={element.id}><div className="rekord__tresc"><h3>{element.tytul}</h3><div className="rekord__szczegoly"><Znacznik wariant={element.priorytet === 'krytyczny' ? 'blad' : element.priorytet === 'wysoki' ? 'ostrzezenie' : 'neutralny'}>{element.priorytet}</Znacznik><span>{czas(element)}</span><ZrodloPrzypomnienia element={element} /></div></div><div className="rekord__akcje"><button type="button" className="przycisk przycisk--maly" onClick={() => repozytorium.zapisz(odroczPrzypomnienie(element, 15))}><Clock3 aria-hidden="true" />15 min</button><button type="button" className="przycisk przycisk--maly" onClick={() => repozytorium.zapisz(odroczPrzypomnienie(element, 60))}>1 godz.</button><button type="button" className="przycisk-ikona przycisk-ikona--sukces" title="Zrobione" onClick={() => zakoncz(element)}><Check aria-hidden="true" /></button></div></article>)}</div>)}
+    {zakladka === 'nadchodzace' && (nadchodzace.length === 0
+      ? <PustyStan tytul="Brak przypomnień w tym tygodniu" opis="Przypomnienia na najbliższe 7 dni pojawią się tutaj." />
+      : <Karta><div className="lista-kompaktowa">{nadchodzace.map((element) => <div key={element.id}><div><strong>{element.tytul}</strong><small>{czas(element)} · <ZrodloPrzypomnienia element={element} /></small></div></div>)}</div></Karta>)}
+    {zakladka === 'wszystkie' && <WidokRejestru
+      poziomNaglowka={2}
       tytul="Wszystkie przypomnienia"
-      opis="Absolutne, względne i cykliczne. Systemowe powiadomienia zależą od przeglądarki i nie są gwarantowane po całkowitym zamknięciu PWA."
+      opis="Absolutne, względne i cykliczne. Powiadomienia systemowe nie są gwarantowane po całkowitym zamknięciu aplikacji."
       etykietaDodawania="Nowe przypomnienie"
       dane={dane}
       repozytorium={repozytorium}
@@ -54,8 +77,9 @@ export function WidokPrzypomnien() {
       ]}
       zbuduj={(formularz, istniejacy) => ({ ...(istniejacy ?? utworzMetadane()), tytul: formularz.tytul.trim(), typ: (formularz.typ || 'absolutne') as Przypomnienie['typ'], czas: formularz.czas || undefined, przesuniecieMin: formularz.przesuniecieMin ? Number(formularz.przesuniecieMin) : undefined, priorytet: (formularz.priorytet || 'normalny') as Przypomnienie['priorytet'], stan: (formularz.stan || 'nowe') as Przypomnienie['stan'], eskalacja: formularz.eskalacja === 'true', powtarzanie: formularz.powtarzanieTyp && formularz.powtarzanieTyp !== 'brak' ? { typ: formularz.powtarzanieTyp as NonNullable<Przypomnienie['powtarzanie']>['typ'], coIle: 1, dataStartu: formularz.czas?.slice(0, 10) } : undefined, odroczoneDo: istniejacy?.odroczoneDo, updatedAt: terazIso() })}
       etykieta={(element) => element.tytul}
-      szczegoly={(element) => <><Znacznik wariant={element.stan === 'wykonane' ? 'sukces' : element.priorytet === 'krytyczny' ? 'blad' : 'neutralny'}>{element.stan}</Znacznik><span>{element.typ}</span><span>{element.czas ? new Date(element.czas).toLocaleString('pl-PL') : 'bez czasu'}</span><span>Priorytet: {element.priorytet}</span>{element.eskalacja && <Znacznik wariant="ostrzezenie">eskalacja</Znacznik>}</>}
-    />
+      szczegoly={(element) => <><Znacznik wariant={element.stan === 'wykonane' ? 'sukces' : element.priorytet === 'krytyczny' ? 'blad' : 'neutralny'}>{element.stan}</Znacznik><span>{czas(element)}</span><span>Priorytet: {element.priorytet}</span><ZrodloPrzypomnienia element={element} />{element.eskalacja && <Znacznik wariant="ostrzezenie">eskalacja</Znacznik>}</>}
+    />}
+    </PanelZakladki>
   </div>
 }
 
