@@ -1,0 +1,6 @@
+.menu-akcji { position: relative; flex-shrink: 0; }
+.menu-akcji__lista { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: grid; min-width: 220px; max-width: min(300px, 86vw); padding: 4px; background: var(--panel); border: 1px solid var(--obramowanie-mocne); border-radius: var(--promien-pola); box-shadow: 0 12px 32px rgb(0 0 0 / 18%); }
+.menu-akcji__lista button { min-height: 42px; padding: 8px 12px; color: var(--tekst); background: transparent; border: 0; border-radius: 6px; cursor: pointer; font: inherit; font-size: .88rem; text-align: left; }
+.menu-akcji__lista button:hover:not(:disabled), .menu-akcji__lista button:focus-visible { background: var(--panel-2); }
+.menu-akcji__lista button:disabled { color: var(--tekst-2); cursor: default; opacity: .6; }
+.menu-akcji__lista .menu-akcji__pozycja--niebezpieczna { color: var(--blad); }
