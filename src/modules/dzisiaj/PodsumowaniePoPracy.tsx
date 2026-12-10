@@ -31,9 +31,9 @@ export function PodsumowaniePoPracy({ teraz }: { teraz: Date }) {
 
   if (!gotowyDostep || !wynik || !czyDostepPodsumowaniaPoPracy()) return null
   const etykiety = { krytyczny: 'Krytyczny', wysoki: 'Wysoki', normalny: 'Normalny', niski: 'Niski' }
-  return <Karta klasa="podsumowanie-po-pracy">
-    <h2>🏠 Podsumowanie po pracy</h2>
-    <p>{wynik.data} · Zaległe: {wynik.liczbaZaleglych} · Na dzisiaj: {wynik.liczbaNaDzisiaj}</p>
+  // Zwinięte w widoku Dzisiaj (te same sprawy są w planie dnia); rozwinięte po wejściu z powiadomienia.
+  return <Karta klasa="podsumowanie-po-pracy"><details open={Boolean(data)}>
+    <summary><h2>🏠 Podsumowanie po pracy</h2><span>{wynik.data} · Zaległe: {wynik.liczbaZaleglych} · Na dzisiaj: {wynik.liczbaNaDzisiaj}</span></summary>
     {dzialania.komunikat && <Komunikat typ={dzialania.komunikat.typ}>{dzialania.komunikat.tresc}</Komunikat>}
     {wynik.liczbaRazem === 0 ? <p>Nie masz już zadań w tym podsumowaniu.</p> : ([['Zaległe', wynik.zalegle], ['Na dzisiaj', wynik.dzisiaj]] as const).map(([tytul, zadania]) => <section key={tytul} aria-label={tytul}>
       <h3>{tytul} ({zadania.length})</h3>
@@ -43,5 +43,5 @@ export function PodsumowaniePoPracy({ teraz }: { teraz: Date }) {
         <button type="button" className="przycisk przycisk--maly" aria-label={`Wykonaj: ${element.tytul}`} disabled={!moze('zadania', 'edycja') || dzialania.zapisywane.has(element.id)} onClick={() => void dzialania.zmien(element, 'wykonaj')}>{dzialania.zapisywane.has(element.id) ? 'Zapisywanie…' : 'Wykonaj'}</button>
       </div>)}</div>
     </section>)}
-  </Karta>
+  </details></Karta>
 }
