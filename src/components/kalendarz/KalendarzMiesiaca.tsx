@@ -1,19 +1,12 @@
 import type { ReactNode } from 'react'
-import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, parseISO, startOfMonth, startOfWeek } from 'date-fns'
+import { format, parseISO } from 'date-fns'
+import { dniSiatkiMiesiaca, przesunMiesiac } from './siatkaMiesiaca'
 import { pl } from 'date-fns/locale'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { dzisiajIso } from '../../domain/fabryki'
 import './kalendarzMiesiaca.css'
 
 const DNI_TYGODNIA = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd']
-
-/** Dni siatki miesiąca `RRRR-MM` od poniedziałku do niedzieli, z dniami sąsiednich miesięcy. */
-export function dniSiatkiMiesiaca(miesiac: string): string[] {
-  const poczatek = parseISO(`${miesiac}-01`)
-  return eachDayOfInterval({ start: startOfWeek(startOfMonth(poczatek), { weekStartsOn: 1 }), end: endOfWeek(endOfMonth(poczatek), { weekStartsOn: 1 }) }).map((dzien) => format(dzien, 'yyyy-MM-dd'))
-}
-
-export const przesunMiesiac = (miesiac: string, oIle: number) => format(addMonths(parseISO(`${miesiac}-01`), oIle), 'yyyy-MM')
 
 /**
  * Kompaktowa siatka miesiąca (7 kolumn mieszczących się na telefonie i ekranie RPi).
