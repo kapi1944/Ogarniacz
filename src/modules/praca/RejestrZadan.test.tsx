@@ -1,6 +1,6 @@
 import Dexie from 'dexie'
 import { afterEach as poKazdym, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup as wyczysc, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup as wyczysc, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { baza, inicjalizujBaze } from '../../data/BazaOgarniacza'
 import { pobierzRepozytorium } from '../../data/Repozytorium'
@@ -36,9 +36,10 @@ describe.sequential('Rejestr Zadania', () => {
     const zadanie: Zadanie = { ...utworzMetadane('zadanie-rejestr-2'), tytul: 'Priorytet', opis: '', status: 'otwarte', priorytet: 'normalny', tagi: [], podzadania: [], powiazania: [] }
     await pobierzRepozytorium('zadania').zapisz(zadanie)
     render(<MemoryRouter><WidokZadan /></MemoryRouter>)
-    await waitFor(() => expect(screen.getAllByLabelText('Priorytet zadania Priorytet').length).toBeGreaterThan(0))
-    fireEvent.change(screen.getAllByLabelText('Priorytet zadania Priorytet')[0], { target: { value: 'wysoki' } })
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Zmień priorytet, termin lub projekt: Priorytet' }))[0])
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Priorytet'), { target: { value: 'wysoki' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Zapisz' }))
     await waitFor(async () => expect(await pobierzRepozytorium('zadania').pobierz(zadanie.id)).toMatchObject({ priorytet: 'wysoki' }))
-    expect(await screen.findByText('Zmieniono priorytet „Priorytet”.')).toBeInTheDocument()
+    expect(await screen.findByText('Zapisano zmiany „Priorytet”.')).toBeInTheDocument()
   })
 })
