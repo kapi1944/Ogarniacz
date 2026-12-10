@@ -79,7 +79,7 @@ export function RejestrPoczekalni() {
 
   const adresWyniku = ostatniePrzeksztalcenie && sciezkaDlaCeluNawigacji({ sourceRef: ostatniePrzeksztalcenie.wynik, route: '/poczekalnia' })
 
-  return <div className="rejestr-poczekalni"><Karta><div className="rejestr-poczekalni__naglowek"><div><h2>Poczekalnia</h2><p>{oczekujace.length} {oczekujace.length === 1 ? 'sprawa czeka' : 'spraw czeka'} na uporządkowanie.</p></div>{sterowanie}</div><form className="szybki-wpis" onSubmit={async (zdarzenie) => {
+  return <div className="rejestr-poczekalni"><Karta><div className="rejestr-poczekalni__naglowek"><div><h1>Poczekalnia</h1><p>{oczekujace.length} {oczekujace.length === 1 ? 'sprawa czeka' : 'spraw czeka'} na uporządkowanie.</p></div>{sterowanie}</div><form className="szybki-wpis" onSubmit={async (zdarzenie) => {
       zdarzenie.preventDefault()
       const formularz = zdarzenie.currentTarget
       const tresc = new FormData(formularz).get('tresc')

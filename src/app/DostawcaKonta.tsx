@@ -1,3 +1,4 @@
+import { NaglowekWidoku } from '../components/Interfejs'
 import { PRYWATNE_SEKCJE_ZDROWIA } from '../services/UprawnieniaService'
 import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -302,8 +303,9 @@ function PrzelaczKonto() {
 
 export function KontaIUzytkownicy() {
   const { konto, odswiez, wyczysc } = useKonto()
-  if (!konto || !odswiez || !wyczysc) return <section className="karta"><h2>Konta i użytkownicy</h2><p>Pracujesz lokalnie. Połącz konto przez przycisk Tryb lokalny.</p></section>
-  return <section className="karta"><h2>Konta i użytkownicy</h2><ZawartoscKonta konto={konto} odswiez={odswiez} wyczysc={wyczysc} /></section>
+  // Ekran ma własną trasę, więc tytuł jest nagłówkiem h1 strony.
+  if (!konto || !odswiez || !wyczysc) return <div className="widok"><NaglowekWidoku tytul="Konta i użytkownicy" /><section className="karta"><p>Pracujesz lokalnie. Połącz konto przez przycisk Tryb lokalny.</p></section></div>
+  return <div className="widok"><NaglowekWidoku tytul="Konta i użytkownicy" /><section className="karta"><ZawartoscKonta konto={konto} odswiez={odswiez} wyczysc={wyczysc} /></section></div>
 }
 
 export function DostawcaKonta({ children, publicznyKokpit = false }: { children: ReactNode; publicznyKokpit?: boolean }) {
