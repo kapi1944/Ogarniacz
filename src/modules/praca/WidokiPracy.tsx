@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { useAplikacja } from '../../app/KontekstAplikacji'
-import { Check, RotateCcw, Share2, Undo2 } from 'lucide-react'
+import { CalendarCog, Check, RotateCcw, Share2, Undo2 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { WidokRejestru } from '../../components/WidokRejestru'
 import { RejestrPoczekalni } from '../../components/RejestrPoczekalni'
-import { Komunikat, Znacznik } from '../../components/Interfejs'
+import { Komunikat, Modal, Znacznik } from '../../components/Interfejs'
+import { PoleDaty } from '../../components/PoleDaty'
 import { noweId, dzisiajIso, terazIso, utworzMetadane } from '../../domain/fabryki'
 import { odczytajTerminZadania } from '../../domain/logikaTerminuZadania'
 import type { Projekt, Zadanie } from '../../domain/typy'
@@ -35,6 +36,7 @@ export function WidokZadan() {
   const [zaznaczone, ustawZaznaczone] = useState<Set<string>>(new Set())
   const [komunikat, ustawKomunikat] = useState<{ typ: 'sukces' | 'blad'; tresc: string }>()
   const [ostatniaZmiana, ustawOstatniaZmiane] = useState<{ poprzednie: Zadanie[]; utworzoneIds: string[] }>()
+  const [szybkaZmiana, ustawSzybkaZmiana] = useState<{ zadanie: Zadanie; priorytet: Zadanie['priorytet']; termin: string; projektId: string }>()
   usePodswietlenie(zadania.length)
   const dzisiaj = dzisiajIso()
   const waga = { niski: 0, normalny: 1, wysoki: 2, krytyczny: 3 }
@@ -77,6 +79,18 @@ export function WidokZadan() {
     } catch {
       ustawKomunikat({ typ: 'blad', tresc: 'Nie udało się zapisać zmiany zadania.' })
     }
+  }
+
+  const zapiszSzybkaZmianeZOkna = async (zdarzenie: FormEvent) => {
+    zdarzenie.preventDefault()
+    if (!szybkaZmiana) return
+    const { zadanie, priorytet, termin, projektId } = szybkaZmiana
+    let zmienione = zadanie
+    if (priorytet !== zadanie.priorytet) zmienione = zmienPriorytetZadania(zmienione, priorytet)
+    if (termin !== (zadanie.termin?.slice(0, 10) ?? '')) zmienione = zmienTerminZadania(zmienione, termin || undefined)
+    if (projektId !== (zadanie.projektId ?? '')) zmienione = przypiszZadanieDoProjektu(zmienione, projektId || undefined)
+    ustawSzybkaZmiana(undefined)
+    if (zmienione !== zadanie) await zapiszSzybkaZmiane(zadanie, zmienione, `Zapisano zmiany „${zadanie.tytul}”.`)
   }
 
   const zakonczZadanie = async (zadanie: Zadanie) => {
@@ -136,7 +150,7 @@ export function WidokZadan() {
         : filtr === 'nadchodzace' ? { tytul: 'Brak nadchodzących terminów', opis: 'Nie ma otwartych zadań z późniejszym terminem.' }
           : { tytul: 'Lista zadań jest pusta', opis: 'Dodaj pierwsze konkretne działanie albo przekształć wpis z poczekalni.' }
 
-  return <WidokRejestru
+  return <><WidokRejestru
     tytul="Zadania"
     opis="Jednorazowe i cykliczne działania, terminy, priorytety oraz konteksty. Estymacja czasu jest opcjonalna."
     etykietaDodawania="Nowe zadanie"
@@ -204,10 +218,19 @@ export function WidokZadan() {
     akcje={(zadanie) => <>
       {trybMasowy && <label><input type="checkbox" checked={zaznaczone.has(zadanie.id)} onChange={() => ustawZaznaczone((obecne) => { const nowe = new Set(obecne); if (nowe.has(zadanie.id)) nowe.delete(zadanie.id); else nowe.add(zadanie.id); return nowe })} /><span className="sr-only">Zaznacz {zadanie.tytul}</span></label>}
       {zadanie.status === 'wykonane' ? <button type="button" className="przycisk-ikona" title="Przywróć" onClick={() => void zapiszSzybkaZmiane(zadanie, przywrocZadanie(zadanie), `Przywrócono „${zadanie.tytul}”.`)}><RotateCcw aria-hidden="true" /></button> : <button type="button" className="przycisk-ikona przycisk-ikona--sukces" title="Oznacz jako wykonane" onClick={() => void zakonczZadanie(zadanie)}><Check aria-hidden="true" /></button>}
-      {zadanie.status !== 'wykonane' && <div className="akcje-karty"><label className="pole-inline"><span className="sr-only">Priorytet zadania {zadanie.tytul}</span><select aria-label={`Priorytet zadania ${zadanie.tytul}`} value={zadanie.priorytet} onChange={(e) => void zapiszSzybkaZmiane(zadanie, zmienPriorytetZadania(zadanie, e.target.value as Zadanie['priorytet']), `Zmieniono priorytet „${zadanie.tytul}”.`)}>{opcjePriorytetu.map((opcja) => <option key={opcja.wartosc} value={opcja.wartosc}>{opcja.etykieta}</option>)}</select></label><label className="pole-inline"><span className="sr-only">Termin zadania {zadanie.tytul}</span><input aria-label={`Termin zadania ${zadanie.tytul}`} type="date" value={zadanie.termin?.slice(0, 10) ?? ''} onChange={(e) => void zapiszSzybkaZmiane(zadanie, zmienTerminZadania(zadanie, e.target.value || undefined), e.target.value ? `Zmieniono termin „${zadanie.tytul}” na ${e.target.value}.` : `Usunięto termin „${zadanie.tytul}”.`)} /></label><label className="pole-inline"><span className="sr-only">Projekt zadania {zadanie.tytul}</span><select aria-label={`Projekt zadania ${zadanie.tytul}`} value={zadanie.projektId ?? ''} onChange={(e) => { const projektId = e.target.value || undefined; const nazwa = projekty.find((projekt) => projekt.id === projektId)?.nazwa; void zapiszSzybkaZmiane(zadanie, przypiszZadanieDoProjektu(zadanie, projektId), nazwa ? `Przypisano „${zadanie.tytul}” do projektu „${nazwa}”.` : `Usunięto przypisanie „${zadanie.tytul}” do projektu.`) }}><option value="">Bez projektu</option>{projekty.map((projekt) => <option key={projekt.id} value={projekt.id}>{projekt.nazwa}</option>)}</select></label></div>}
+      {zadanie.status !== 'wykonane' && <button type="button" className="przycisk-ikona" title="Priorytet, termin i projekt" aria-label={`Zmień priorytet, termin lub projekt: ${zadanie.tytul}`} onClick={() => ustawSzybkaZmiana({ zadanie, priorytet: zadanie.priorytet, termin: zadanie.termin?.slice(0, 10) ?? '', projektId: zadanie.projektId ?? '' })}><CalendarCog aria-hidden="true" /></button>}
       {platforma.udostepnianie.dostepne() && <button type="button" className="przycisk-ikona" title="Udostępnij zadanie" onClick={() => platforma.udostepnianie.udostepnij({ tytul: zadanie.tytul, tekst: [zadanie.opis, zadanie.termin ? `Termin: ${zadanie.termin}` : ''].filter(Boolean).join('\n') })}><Share2 aria-hidden="true" /></button>}
     </>}
   />
+  {szybkaZmiana && <Modal tytul="Priorytet, termin i projekt" opis={szybkaZmiana.zadanie.tytul} zamknij={() => ustawSzybkaZmiana(undefined)}>
+    <form className="formularz" onSubmit={(zdarzenie) => void zapiszSzybkaZmianeZOkna(zdarzenie)}>
+      <label className="pole"><span>Priorytet</span><select value={szybkaZmiana.priorytet} onChange={(e) => ustawSzybkaZmiana({ ...szybkaZmiana, priorytet: e.target.value as Zadanie['priorytet'] })}>{opcjePriorytetu.map((opcja) => <option key={opcja.wartosc} value={opcja.wartosc}>{opcja.etykieta}</option>)}</select></label>
+      <PoleDaty etykieta="Termin" wartosc={szybkaZmiana.termin} zmien={(termin) => ustawSzybkaZmiana({ ...szybkaZmiana, termin })} />
+      <label className="pole pole--pelne"><span>Projekt</span><select value={szybkaZmiana.projektId} onChange={(e) => ustawSzybkaZmiana({ ...szybkaZmiana, projektId: e.target.value })}><option value="">Bez projektu</option>{projekty.map((projekt) => <option key={projekt.id} value={projekt.id}>{projekt.nazwa}</option>)}</select></label>
+      <div className="akcje-formularza pole--pelne"><button type="button" className="przycisk przycisk--drugorzedny" onClick={() => ustawSzybkaZmiana(undefined)}>Anuluj</button><button type="submit" className="przycisk przycisk--glowny">Zapisz</button></div>
+    </form>
+  </Modal>}
+  </>
 }
 
 export function WidokProjektow() {
