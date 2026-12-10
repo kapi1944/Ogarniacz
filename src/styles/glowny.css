@@ -476,7 +476,8 @@ th, td { padding: 9px 10px; border-bottom: 1px solid var(--obramowanie); text-al
 th { color: var(--tekst-2); background: var(--panel-2); font-size: .68rem; letter-spacing: .04em; text-transform: uppercase; }
 .rejestr-subskrypcji, .rejestr-poczekalni { display: grid; gap: 12px; }
 .rejestr-subskrypcji__naglowek, .rejestr-poczekalni__naglowek { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
-.rejestr-subskrypcji__naglowek h2, .rejestr-subskrypcji__naglowek p, .rejestr-poczekalni__naglowek h2, .rejestr-poczekalni__naglowek p { margin: 0; }
+.rejestr-subskrypcji__naglowek h2, .rejestr-subskrypcji__naglowek p, .rejestr-poczekalni__naglowek h1, .rejestr-poczekalni__naglowek p { margin: 0; }
+.rejestr-poczekalni__naglowek h1 { font-size: clamp(1.35rem, 2.2vw, 1.75rem); }
 .rejestr-subskrypcji__naglowek p, .rejestr-subskrypcji__karty span, .rejestr-poczekalni__naglowek p, .rejestr-poczekalni__karty span { color: var(--tekst-2); font-size: .76rem; }
 .rejestr-subskrypcji__tabela, .rejestr-poczekalni__tabela { overflow-x: auto; }
 .rejestr-subskrypcji__karty, .rejestr-poczekalni__karty { display: none; }
