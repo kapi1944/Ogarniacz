@@ -13,10 +13,10 @@ import type {
 } from '../data/DostawcaSynchronizacji'
 import { BladKonfliktuSynchronizacji, type OdrzuconaZmianaSynchronizacji } from '../data/DostawcaSynchronizacji'
 import { powiadomOZmianieDanych } from '../data/ZdarzeniaDanych'
-import { czyTabelaSynchronizowana, dodajDoKolejkiSynchronizacji, oznaczKwarantanne, pobierzZmianyWKwarantannie, pobierzKolejkeSynchronizacji, policzZmianyDoSynchronizacji, tabelaKolejki, usunWyslaneZmiany, zapiszBladKolejki, zachowajLokalneSamopoczucie } from '../data/KolejkaSynchronizacji'
+import { czyTabelaSynchronizowana, dodajDoKolejkiSynchronizacji, rekordDoSynchronizacji, oznaczKwarantanne, pobierzZmianyWKwarantannie, pobierzKolejkeSynchronizacji, policzZmianyDoSynchronizacji, tabelaKolejki, usunWyslaneZmiany, zapiszBladKolejki, zachowajLokalneSamopoczucie } from '../data/KolejkaSynchronizacji'
 import { utworzMetadane } from '../domain/fabryki'
 import { czyPrywatnaPsychoterapia } from '../domain/psychoterapia'
-import type { EncjaBazowa, KonfliktSynchronizacji, StanSynchronizacji } from '../domain/typy'
+import type { EncjaBazowa, KonfliktSynchronizacji, Przypomnienie, StanSynchronizacji } from '../domain/typy'
 import { pobierzInstallationId } from './InstallationService'
 import { komunikatyBledowSynchronizacji, sklasyfikujBladSynchronizacji } from './DiagnostykaSynchronizacji'
 import { pobierzSygnalProfilu } from '../data/ProfileLokalne'
@@ -24,6 +24,7 @@ import { czyDostepFinansowWspolnych, sprawdzDostepFinansowWspolnych } from './Up
 import { BladDanychFinansowych, czyTabelaFinansowa, TABELE_FINANSOW_WSPOLNYCH, walidujObrazFinansowy, sprawdzKontynuacjeHistorii } from '../../server/wspolne/SynchronizacjaFinansow.ts'
 import { daneBiznesowe, kanonicznyZapis, schematyFinansowe } from '../../server/wspolne/ZapisFinansowy.ts'
 import { zbudujWpisHistorii } from './HistoriaZmianService'
+import { czyRownowaznaTresc, kanonicznaWartosc } from '../../server/wspolne/PorownanieRekordow.ts'
 
 const KOMUNIKAT_NIEPELNYCH_FINANSOW = 'Wspólne finanse wymagają pełnej synchronizacji lub rozstrzygnięcia konfliktów. Saldo jest tymczasowo niedostępne.'
 
@@ -58,18 +59,34 @@ function kluczZmiany(zmiana: Pick<ZmianaSynchronizacji, 'tabela' | 'rekord'>): s
   return `${zmiana.tabela}:${zmiana.rekord.id}`
 }
 
-function kanonizuj(wartosc: unknown): string {
-  if (wartosc === null || typeof wartosc !== 'object') return JSON.stringify(wartosc) ?? 'null'
-  if (wartosc instanceof Blob) return JSON.stringify({ typ: wartosc.type, rozmiar: wartosc.size })
-  if (Array.isArray(wartosc)) return `[${wartosc.map(kanonizuj).join(',')}]`
-  return `{${Object.entries(wartosc)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([klucz, element]) => `${JSON.stringify(klucz)}:${kanonizuj(element)}`)
-    .join(',')}}`
+function takieSame(a: EncjaBazowa, b: EncjaBazowa): boolean {
+  return kanonicznaWartosc(a) === kanonicznaWartosc(b)
 }
 
-function takieSame(a: EncjaBazowa, b: EncjaBazowa): boolean {
-  return kanonizuj(a) === kanonizuj(b)
+function etapPodsumowaniaPoPracy(przypomnienie: Przypomnienie): number {
+  if (przypomnienie.echoPoPracy?.dostarczonoAt || ['dostarczone', 'wykonane'].includes(przypomnienie.stan)) return 2
+  if (przypomnienie.echoPoPracy?.zamknietoOknoAt || przypomnienie.stan === 'pominiete') return 1
+  return 0
+}
+
+/**
+ * Rozstrzyga bez udziału użytkownika rozbieżności, które nie niosą sprzecznych decyzji:
+ * - ta sama treść z innymi znacznikami technicznymi → wersja serwera,
+ * - podsumowanie Echo po pracy wyliczane niezależnie przez każde urządzenie → dalszy etap
+ *   (dostarczone > zamknięte/pominięte > nowe), przy remisie wcześniejsze dostarczenie, potem serwer.
+ * Reguła jest deterministyczna, więc wszystkie urządzenia zbiegają do tej samej wersji.
+ */
+export function rozstrzygnijAutomatycznie(tabela: NazwaTabeliSynchronizowanej, lokalny: EncjaBazowa, zdalny: EncjaBazowa): WyborWartosciKonfliktu | undefined {
+  if (czyTabelaFinansowa(tabela)) return undefined
+  if (czyRownowaznaTresc(lokalny, zdalny)) return 'zdalny'
+  if (tabela !== 'przypomnienia') return undefined
+  const [l, z] = [lokalny as Przypomnienie, zdalny as Przypomnienie]
+  if (!l.echoPoPracy || !z.echoPoPracy || l.usunietoAt || z.usunietoAt
+    || l.echoPoPracy.profilId !== z.echoPoPracy.profilId || l.echoPoPracy.data !== z.echoPoPracy.data) return undefined
+  const roznica = etapPodsumowaniaPoPracy(l) - etapPodsumowaniaPoPracy(z)
+  if (roznica !== 0) return roznica > 0 ? 'lokalny' : 'zdalny'
+  const [dostarczoneLokalnie, dostarczoneZdalnie] = [l.echoPoPracy.dostarczonoAt, z.echoPoPracy.dostarczonoAt]
+  return dostarczoneLokalnie && dostarczoneZdalnie && dostarczoneLokalnie < dostarczoneZdalnie ? 'lokalny' : 'zdalny'
 }
 
 function walidujZmianyZdalne(zmiany: ZmianaSynchronizacji[]): void {
@@ -328,7 +345,9 @@ export class SyncEngine implements DostawcaSynchronizacji {
         const oczekujace = await kolejka.where('[tabela+rekordId]').equals([tabela, rekord.id]).primaryKeys()
         await usunWyslaneZmiany(oczekujace)
       } else {
-        if (finansowy) await kolejka.where('[tabela+rekordId]').equals([tabela, rekord.id]).delete()
+        // Rozstrzygnięcie opiera się na wersji serwera: wcześniejszy wpis kolejki niesie nieaktualną bazę,
+        // która po wysłaniu ponownie wywołałaby konflikt tego samego rekordu.
+        await kolejka.where('[tabela+rekordId]').equals([tabela, rekord.id]).delete()
         await dodajDoKolejkiSynchronizacji(tabela, zabezpieczony, konflikt.zdalny)
       }
       sprawdzProfil()
@@ -391,7 +410,9 @@ export class SyncEngine implements DostawcaSynchronizacji {
     }
 
     const stanPrzed = await pobierzStanSynchronizacji()
-    const od = repozytoriumZdalne.trwale === false
+    // Po 409 pobieramy pełny obraz: nowsza wersja serwera mogła powstać przed kursorem,
+    // więc przyrostowy pull jej nie zwróci, a ta sama paczka zostałaby odrzucona ponownie.
+    const od = repozytoriumZdalne.trwale === false || poKonflikcieSerwera
       ? POCZATEK_SYNCHRONIZACJI
       : stanPrzed.ostatniSync ?? POCZATEK_SYNCHRONIZACJI
     const synchronizowanoDo = this.teraz()
@@ -400,6 +421,8 @@ export class SyncEngine implements DostawcaSynchronizacji {
     try {
       if (!czyKontoZgodneZDanymiLokalnymi()) throw new Error('Konto nie jest powiązane z lokalną bazą.')
       await uzupelnijKolejkePoMigracji()
+      this.sprawdzKontekst()
+      await this.uzgodnijZapisaneKonflikty()
       this.sprawdzKontekst()
       const finansowePrzed = new Map<string, string>()
       if (czyDostepFinansowWspolnych('odczyt')) for (const tabela of TABELE_FINANSOW_WSPOLNYCH) for (const rekord of await baza.tabela(tabela).toArray()) finansowePrzed.set(`${tabela}:${rekord.id}`, kanonicznyZapis(rekord))
@@ -451,6 +474,7 @@ export class SyncEngine implements DostawcaSynchronizacji {
       const konflikty: { lokalna: ZmianaSynchronizacji; zdalna: ZmianaSynchronizacji }[] = []
       const zgodneKlucze = new Set<string>()
       const bazoweKlucze = new Set<string>()
+      const przyjeteZdalneKlucze = new Set<string>()
 
       for (const [klucz, lokalna] of lokalnePoKluczu) {
         const zdalna = zdalnePoKluczu.get(klucz)
@@ -463,14 +487,27 @@ export class SyncEngine implements DostawcaSynchronizacji {
         }
         if (czyTabelaFinansowa(lokalna.tabela) ? kanonicznyZapis(lokalna.rekord) === kanonicznyZapis(zdalna.rekord) : takieSame(lokalna.rekord, zdalna.rekord)) zgodneKlucze.add(klucz)
         else if (lokalna.bazowyUpdatedAt === zdalna.rekord.updatedAt) bazoweKlucze.add(klucz)
-        else konflikty.push({ lokalna, zdalna })
+        else {
+          const wybor = rozstrzygnijAutomatycznie(lokalna.tabela, lokalna.rekord, zdalna.rekord)
+          if (wybor === 'zdalny') przyjeteZdalneKlucze.add(klucz)
+          else if (wybor === 'lokalny') {
+            lokalna.bazowyUpdatedAt = zdalna.rekord.updatedAt
+            bazoweKlucze.add(klucz)
+          } else konflikty.push({ lokalna, zdalna })
+        }
       }
 
       const konfliktoweKlucze = new Set(konflikty.map(({ lokalna }) => kluczZmiany(lokalna)))
       // Zmiany w kwarantannie zostają w `lokalne` (chronią rekord przed nadpisaniem przez pull), ale nie są wysyłane.
       const wKwarantannie = new Set((await pobierzZmianyWKwarantannie()).map((zmiana) => zmiana.id))
+      // Zmiana czekająca na decyzję użytkownika nie jest wysyłana: jej baza jest nieaktualna,
+      // a serwer odrzuciłby całą paczkę (409) i zablokował synchronizację pozostałych zmian.
+      const rozwiazaneKlucze = new Set([...zgodneKlucze, ...bazoweKlucze, ...przyjeteZdalneKlucze])
+      const czekajaceNaDecyzje = new Set((await baza.tabela('konfliktySynchronizacji').toCollection().primaryKeys())
+        .filter((klucz) => !rozwiazaneKlucze.has(klucz)))
       const doWyslania = dozwoloneLokalne.filter((zmiana) =>
         !konfliktoweKlucze.has(kluczZmiany(zmiana)) && !zgodneKlucze.has(kluczZmiany(zmiana))
+        && !przyjeteZdalneKlucze.has(kluczZmiany(zmiana)) && !czekajaceNaDecyzje.has(kluczZmiany(zmiana))
         && !(zmiana.zmianaId && wKwarantannie.has(zmiana.zmianaId)))
       const doPobrania = zdalne.filter((zmiana) =>
         !konfliktoweKlucze.has(kluczZmiany(zmiana))
@@ -508,7 +545,9 @@ export class SyncEngine implements DostawcaSynchronizacji {
         if (wszystkieRozpoznane) await usunWyslaneZmiany(doWyslania.flatMap((zmiana) => zmiana.zmianaId && !idsOdrzuconych.has(zmiana.zmianaId) ? [zmiana.zmianaId] : []))
       }
       this.sprawdzKontekst()
-      await usunWyslaneZmiany([...zgodneKlucze].flatMap((klucz) => lokalnePoKluczu.get(klucz)?.zmianaId ? [lokalnePoKluczu.get(klucz)!.zmianaId!] : []))
+      await usunWyslaneZmiany([...zgodneKlucze, ...przyjeteZdalneKlucze].flatMap((klucz) => lokalnePoKluczu.get(klucz)?.zmianaId ? [lokalnePoKluczu.get(klucz)!.zmianaId!] : []))
+      // Rekord uzgodniony w tej rundzie nie wymaga już decyzji zapisanej wcześniej.
+      await baza.tabela('konfliktySynchronizacji').bulkDelete([...rozwiazaneKlucze])
       try { await this.zapiszPobrane(doPobrania, finansowePrzed) }
       catch (blad) {
         if (doPobrania.some((zmiana) => czyTabelaFinansowa(zmiana.tabela))) await this.zapiszStan({ finanseWspolneNiekompletne: true })
@@ -546,6 +585,46 @@ export class SyncEngine implements DostawcaSynchronizacji {
       })
       throw blad
     }
+  }
+
+  /**
+   * Porządkuje konflikty zapisane w poprzednich rundach: rozbieżności bez sprzecznych decyzji
+   * są rozstrzygane automatycznie, a wersja lokalna pozostałych jest odświeżana do bieżącej
+   * zmiany z kolejki, aby wybór „to urządzenie” nie cofnął późniejszej edycji.
+   */
+  private async uzgodnijZapisaneKonflikty(): Promise<void> {
+    const tabelaKonfliktow = baza.tabela('konfliktySynchronizacji')
+    const kolejka = tabelaKolejki()
+    const zmienione = new Set<NazwaTabeliSynchronizowanej>()
+    for (const konflikt of await tabelaKonfliktow.toArray()) {
+      const tabela = konflikt.tabela as NazwaTabeliSynchronizowanej
+      if (!nazwyTabelSynchronizowanych.includes(tabela) || czyTabelaFinansowa(tabela)) continue
+      this.sprawdzKontekst()
+      await baza.transaction('rw', [tabelaLokalna(tabela), tabelaKonfliktow, kolejka], async () => {
+        this.sprawdzKontekst()
+        const aktualny = await tabelaKonfliktow.get(konflikt.id)
+        if (!aktualny) return
+        const zmiana = await kolejka.where('[tabela+rekordId]').equals([tabela, aktualny.rekordId]).first()
+        const lokalnyRekord = await tabelaLokalna(tabela).get(aktualny.rekordId)
+        if (!zmiana || zmiana.kwarantanna
+          || czyRekordFz(tabela, lokalnyRekord) || czyRekordFz(tabela, aktualny.zdalny) || czyRekordFz(tabela, zmiana.rekord)
+          || czyPrywatnaPsychoterapia(tabela, lokalnyRekord) || czyPrywatnaPsychoterapia(tabela, aktualny.zdalny)) return
+        const lokalny = rekordDoSynchronizacji(tabela, zachowajLokalneSamopoczucie(tabela, zmiana.rekord, lokalnyRekord))
+        const wybor = rozstrzygnijAutomatycznie(tabela, lokalny, aktualny.zdalny)
+        if (wybor === 'zdalny') {
+          await tabelaLokalna(tabela).put(zachowajLokalneSamopoczucie(tabela, aktualny.zdalny, lokalnyRekord))
+          await kolejka.where('[tabela+rekordId]').equals([tabela, aktualny.rekordId]).delete()
+          await tabelaKonfliktow.delete(aktualny.id)
+          zmienione.add(tabela)
+        } else if (wybor === 'lokalny') {
+          await kolejka.update(zmiana.id, { bazowyUpdatedAt: aktualny.zdalny.updatedAt })
+          await tabelaKonfliktow.delete(aktualny.id)
+        } else if (!takieSame(aktualny.lokalny, lokalny)) {
+          await tabelaKonfliktow.put({ ...aktualny, lokalny: structuredClone(lokalny), updatedAt: this.teraz() })
+        }
+      })
+    }
+    for (const tabela of zmienione) powiadomOZmianieDanych(tabela)
   }
 
   private async zapiszPobrane(zmiany: ZmianaSynchronizacji[], finansowePrzed: Map<string, string>): Promise<void> {

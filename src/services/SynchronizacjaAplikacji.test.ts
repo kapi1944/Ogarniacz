@@ -134,7 +134,8 @@ it('ponawia po niedostępności Raspberry bez nowego zdarzenia online, a po sukc
 
 it('konflikt zachowuje obie wersje i nie powtarza ostrzeżenia podczas kolejnych kontroli', async () => {
   await zapiszLokalnie('konflikt')
-  pobierzZmiany.mockResolvedValue([{ tabela: 'zadania', rekord: rekord('konflikt', '2026-10-09T08:00:00.000Z'), installationId: 'inne-urzadzenie' }])
+  // Konflikt wymaga różnej treści; sama różnica znaczników jest uzgadniana automatycznie.
+  pobierzZmiany.mockResolvedValue([{ tabela: 'zadania', rekord: { ...rekord('konflikt', '2026-10-09T08:00:00.000Z'), tytul: 'Wersja z innego urządzenia' }, installationId: 'inne-urzadzenie' }])
   expect((await synchronizacja.synchronizujTeraz()).konflikty).toBe(1)
   const pierwszy = powiadomienia.pobierzPowiadomieniaSynchronizacji().komunikat!
   await synchronizacja.synchronizujTeraz()

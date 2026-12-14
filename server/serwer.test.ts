@@ -505,6 +505,8 @@ test('sync odrzuca ciche nadpisanie nowszej wersji z innej instalacji', async ()
   assert.equal((await wyslij('instalacja-a', 'Wersja A', '2026-09-01T09:00:00.000Z')).status, 200)
   assert.equal((await wyslij('instalacja-b', 'Wersja B', '2026-09-01T10:00:00.000Z')).status, 409)
   assert.equal(JSON.parse(String(baza.prepare('SELECT dane_json FROM rekordy_synchronizacji').get()?.dane_json)).tytul, 'Wersja A')
+  // Ta sama treść zapisana niezależnie na drugim urządzeniu różni się tylko znacznikami — to nie konflikt.
+  assert.equal((await wyslij('instalacja-b', 'Wersja A', '2026-09-01T11:00:00.000Z')).status, 200)
   await new Promise<void>((rozwiaz, odrzuc) => serwer.close((blad) => blad ? odrzuc(blad) : rozwiaz()))
   baza.close()
 })
