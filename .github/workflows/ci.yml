@@ -22,9 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: 'npm'
@@ -64,7 +64,7 @@ jobs:
           tar -czf "artifacts/platform/Ogarniacz-Web-${GITHUB_SHA}.tar.gz" -C dist .
           tar -czf "artifacts/platform/Ogarniacz-RaspberryPi-${GITHUB_SHA}.tar.gz" dist dist-server package.json package-lock.json deploy/rpi scripts/aktualizuj-rpi.sh
           (cd artifacts/platform && sha256sum -- *.tar.gz > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: web-raspberry-${{ github.sha }}
           path: artifacts/platform/*
@@ -76,8 +76,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
       - name: Testy diagnostyki aktualizacji Windows
@@ -111,7 +111,7 @@ jobs:
           $wersja = node -p "require('./package.json').version"
           ./windows/spakuj.ps1 -Wersja $wersja
           ./windows/authenticode.test.ps1 -NiepodpisanyInstalator "artifacts/windows/Ogarniacz-$wersja-Setup.exe"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: windows-testowy-bez-authenticode-${{ github.sha }}
           path: |
@@ -125,17 +125,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: 'npm'
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
+          # Cache zależności Gradle ogranicza pobrania z Maven Central (błędy 429).
+          # Tylko w CI; workflow wydań celowo buduje bez cache.
+          cache: 'gradle'
 
       - run: npm ci
 
@@ -155,7 +158,7 @@ jobs:
         run: bash ./gradlew :app:testBetaUnitTest :app:processBetaMainManifest --no-daemon
 
       - name: Zachowaj nieprodukcyjny APK Debug każdego commita
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: android-debug-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/*.apk
