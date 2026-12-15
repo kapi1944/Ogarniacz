@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http'
 import type { DatabaseSync } from 'node:sqlite'
 import { czyTabelaFinansowa, TABELE_FINANSOW_WSPOLNYCH, walidujObrazFinansowy, sprawdzKontynuacjeHistorii } from './wspolne/SynchronizacjaFinansow.ts'
 import { kanonicznyZapis } from './wspolne/ZapisFinansowy.ts'
+import { czyRownowaznaTresc } from './wspolne/PorownanieRekordow.ts'
 import { czyTabelaObslugiwanaPrzezSerwer } from './wspolne/tabeleSynchronizacji.ts'
 import { TABELE_FZ } from './wspolne/modelePulZobowiazan.ts'
 
@@ -205,7 +206,9 @@ export function zapiszZmianySynchronizacji(baza: DatabaseSync, userId: string, p
         ? String(istniejacy.updated_at) !== zmiana.bazowyUpdatedAt
         : String(istniejacy.updated_at) > paczka.od)
       && (czyTabelaFinansowa(zmiana.tabela) || String(istniejacy.ostatnia_instalacja_id) !== paczka.installationId)
-      && (czyTabelaFinansowa(zmiana.tabela) ? kanonicznyZapis(JSON.parse(String(istniejacy.dane_json))) !== kanonicznyZapis(zmiana.rekord) : String(istniejacy.dane_json) !== JSON.stringify(zmiana.rekord))
+      && (czyTabelaFinansowa(zmiana.tabela) ? kanonicznyZapis(JSON.parse(String(istniejacy.dane_json))) !== kanonicznyZapis(zmiana.rekord)
+        // Ta sama treść z innymi znacznikami technicznymi nie jest równoległą edycją.
+        : !czyRownowaznaTresc(JSON.parse(String(istniejacy.dane_json)) as RekordSynchronizacji, zmiana.rekord))
     ) konflikty.push(`${zmiana.tabela}:${zmiana.rekord.id}`)
   }
   if (konflikty.length > 0) throw new Error(`KONFLIKT_SYNC:${konflikty.join(',')}`)
