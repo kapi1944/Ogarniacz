@@ -52,11 +52,11 @@ jobs:
       stan: ${{ steps.stan.outputs.stan }}
       sha: ${{ steps.stan.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - name: Sprawdź sposób odbioru Windows
@@ -97,14 +97,14 @@ jobs:
       VITE_SYNC_API_URL: ${{ vars.ANDROID_SYNC_API_URL }}
       VITE_ANDROID_UPDATE_MANIFEST_URL: ${{ vars.ANDROID_UPDATE_MANIFEST_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.przygotowanie.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -151,7 +151,7 @@ jobs:
           mkdir -p artifacts/wydanie
           cp android/app/build/outputs/apk/release/Ogarniacz-*-release.apk* android/app/build/outputs/apk/release/latest.json artifacts/wydanie/
           node scripts/platform-release.mjs potwierdz android
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: steps.zapis.outputs.gotowe != 'true'
         with:
           name: wydanie-${{ fromJSON(env.STAN_WYDANIA).wersja }}-${{ needs.przygotowanie.outputs.sha }}-android
@@ -176,11 +176,11 @@ jobs:
       WINDOWS_AUTHENTICODE_CERT_SHA256: ${{ vars.WINDOWS_AUTHENTICODE_CERT_SHA256 }}
       WINDOWS_SIGN_TIMESTAMP: ${{ vars.WINDOWS_SIGN_TIMESTAMP }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.przygotowanie.outputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - name: Odtwórz zweryfikowany etap Windows
@@ -190,7 +190,7 @@ jobs:
         if: env.WINDOWS_AUTHENTICODE_SIGNED == 'true' && !inputs.kandydat_windows && steps.zapis.outputs.gotowe != 'true'
         shell: pwsh
         run: throw 'Brak podpisanego kandydata. Uruchom tryb kandydat_windows i przeprowadź odbiór.'
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         if: steps.zapis.outputs.gotowe != 'true'
         with:
           dotnet-version: '8.0.x'
@@ -225,7 +225,7 @@ jobs:
         if: always() && steps.zapis.outputs.gotowe != 'true' && env.WINDOWS_AUTHENTICODE_SIGNED == 'true'
         shell: pwsh
         run: ./windows/przygotujESigner.ps1 -Wyczysc
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: steps.zapis.outputs.gotowe != 'true'
         with:
           name: wydanie-${{ fromJSON(env.STAN_WYDANIA).wersja }}-${{ needs.przygotowanie.outputs.sha }}-windows${{ env.WINDOWS_AUTHENTICODE_SIGNED == 'true' && '-authenticode' || '' }}
@@ -247,11 +247,11 @@ jobs:
       WINDOWS_SIGN_SUBJECT: ${{ vars.WINDOWS_SIGN_SUBJECT }}
       WINDOWS_AUTHENTICODE_CERT_SHA256: ${{ vars.WINDOWS_AUTHENTICODE_CERT_SHA256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.przygotowanie.outputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - name: Odtwórz dokładne pliki i sprawdź ich sumy
@@ -281,11 +281,11 @@ jobs:
     env:
       STAN_WYDANIA: ${{ needs.przygotowanie.outputs.stan }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.przygotowanie.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - name: Odtwórz zweryfikowany Web/PWA
@@ -304,7 +304,7 @@ jobs:
           mkdir -p artifacts/wydanie
           tar -czf "artifacts/wydanie/Ogarniacz-$wersja-Web.tar.gz" -C dist .
           node scripts/platform-release.mjs potwierdz web
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: steps.zapis.outputs.gotowe != 'true'
         with:
           name: wydanie-${{ fromJSON(env.STAN_WYDANIA).wersja }}-${{ needs.przygotowanie.outputs.sha }}-web
@@ -318,11 +318,11 @@ jobs:
     env:
       STAN_WYDANIA: ${{ needs.przygotowanie.outputs.stan }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.przygotowanie.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - name: Odtwórz zweryfikowany Raspberry
@@ -346,7 +346,7 @@ jobs:
           mkdir -p artifacts/wydanie
           tar -czf "artifacts/wydanie/Ogarniacz-$wersja-RaspberryPi.tar.gz" dist dist-server package.json package-lock.json deploy/rpi scripts/aktualizuj-rpi.sh
           node scripts/platform-release.mjs potwierdz raspberry
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: steps.zapis.outputs.gotowe != 'true'
         with:
           name: wydanie-${{ fromJSON(env.STAN_WYDANIA).wersja }}-${{ needs.przygotowanie.outputs.sha }}-raspberry
@@ -368,14 +368,14 @@ jobs:
       STAN_WYDANIA: ${{ needs.przygotowanie.outputs.stan }}
       VITE_ANDROID_UPDATE_MANIFEST_URL: ${{ vars.ANDROID_UPDATE_MANIFEST_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.przygotowanie.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -398,11 +398,11 @@ jobs:
     env:
       STAN_WYDANIA: ${{ needs.przygotowanie.outputs.stan }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.przygotowanie.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - run: node scripts/platform-release.mjs kanal
