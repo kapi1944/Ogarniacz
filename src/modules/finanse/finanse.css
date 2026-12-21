@@ -1,4 +1,4 @@
-.finanse-skroty { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.finanse-skroty { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
 .finanse-skroty .karta { display: flex; flex-direction: column; gap: 6px; }
 .finanse-skroty .karta p { margin: 0; color: var(--tekst-2); }
 .finanse-skroty .przycisk { align-self: flex-start; margin-top: auto; }
@@ -17,6 +17,7 @@
 .kalendarz-finansow__kropka--zobowiazania { background: #ba7517; }
 .kalendarz-finansow__kropka--pule { background: #7f77dd; }
 .kalendarz-finansow__kropka--rozliczenia { background: #d85a30; }
+.kalendarz-finansow__kropka--dlugi { background: #378add; }
 .kalendarz-finansow__tytul-dnia { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; margin: 0 0 8px; font-size: 1.05rem; }
 .kalendarz-finansow__tytul-dnia::first-letter { text-transform: uppercase; }
 .kalendarz-finansow__tytul-dnia small { color: var(--tekst-2); font-size: .75rem; font-weight: 400; }

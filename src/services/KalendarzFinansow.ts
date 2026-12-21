@@ -1,10 +1,11 @@
 import type { PlatnoscStala, Rachunek, Rata, PlanRat, Wydatek } from '../domain/typy'
 import type { OperacjaKasy, Rozliczenie, WspolnaKasa, WydatekGrupowy, ZwrotRozliczenia } from '../domain/modeleFinansowWspolnych'
-import type { SprzedazPuli, ZakupPuli } from '../../server/wspolne/modelePulZobowiazan.ts'
+import type { OperacjaZobowiazania, OsobaFinansowa, SprzedazPuli, ZakupPuli, Zobowiazanie } from '../../server/wspolne/modelePulZobowiazan.ts'
+import { aktywneOperacjeZobowiazania, obliczZobowiazanie } from '../../server/wspolne/ObliczeniaPul.ts'
 import { zaplanowanePlatnosciStale } from './FinanseService'
 
 /** Grupa źródła wpisu — decyduje o kolorze znacznika i filtrze w kalendarzu. */
-export type ZrodloWpisuKalendarza = 'transakcje' | 'zobowiazania' | 'pule' | 'rozliczenia'
+export type ZrodloWpisuKalendarza = 'transakcje' | 'zobowiazania' | 'pule' | 'rozliczenia' | 'dlugi'
 
 export interface WpisKalendarzaFinansow {
   id: string
@@ -37,11 +38,15 @@ export interface ZrodlaKalendarzaFinansow {
     rozliczenia: readonly Rozliczenie[]
     wydatkiGrupowe: readonly WydatekGrupowy[]
     zwrotyRozliczen: readonly ZwrotRozliczenia[]
+    /** FZ-6: długi i należności (opcjonalne dla starszych wywołań). */
+    osobyFinansowe?: readonly OsobaFinansowa[]
+    zobowiazaniaFz?: readonly Zobowiazanie[]
+    operacjeZobowiazan?: readonly OperacjaZobowiazania[]
   }
 }
 
 export const ETYKIETY_ZRODEL_KALENDARZA: Record<ZrodloWpisuKalendarza, string> = {
-  transakcje: 'Transakcje', zobowiazania: 'Stałe, raty i rachunki', pule: 'Pule', rozliczenia: 'Wspólne rozliczenia',
+  transakcje: 'Transakcje', zobowiazania: 'Stałe, raty i rachunki', pule: 'Pule', rozliczenia: 'Wspólne rozliczenia', dlugi: 'Długi i należności',
 }
 
 const ETYKIETY_OPERACJI_PULI: Record<string, string> = {
@@ -156,9 +161,37 @@ export function zbudujWpisyKalendarza(zrodla: ZrodlaKalendarzaFinansow, miesiac:
         opis: `Rozliczenie „${rozliczenie.nazwa}” · zwrot`, kwota: naJednostki(zwrot.kwotaGrosze), waluta: zwrot.waluta, kierunek: 'neutralny', planowany: false, adres: `/finanse/rozliczenia/${rozliczenie.id}`,
       })
     }
+
+    const osoby = new Map((wspolne.osobyFinansowe ?? []).map((osoba) => [osoba.id, osoba.nazwa]))
+    for (const dlug of aktywne(wspolne.zobowiazaniaFz ?? [])) {
+      const doMnie = dlug.kierunek === 'do_mnie', osoba = osoby.get(dlug.osobaId) ?? 'nieznana osoba', adres = `/finanse/dlugi/${dlug.id}`
+      const operacje = (wspolne.operacjeZobowiazan ?? []).filter((operacja) => operacja.zobowiazanieId === dlug.id)
+      // Dług ze sprzedaży widać już jako sprzedaż Puli; ręczny dług pokazujemy w dniu powstania.
+      if (dlug.zrodlo?.rodzaj !== 'sprzedaz_puli' && wMiesiacu(dlug.dataPowstania)) wpisy.push({
+        id: `dlug:${dlug.id}`, data: dlug.dataPowstania, zrodlo: 'dlugi', tytul: dlug.nazwa, opis: `${doMnie ? 'Należność od' : 'Mój dług wobec'}: ${osoba} · powstanie`,
+        kwota: naJednostki(dlug.kwotaPoczatkowaGrosze), waluta: dlug.waluta, kierunek: 'neutralny', planowany: false, adres,
+      })
+      let pozostalo: number | undefined
+      try { pozostalo = obliczZobowiazanie(dlug, operacje, '9999-12-31').pozostaloGrosze } catch { /* niespójny dług nie dostaje terminu z kwotą */ }
+      if (dlug.termin && wMiesiacu(dlug.termin) && pozostalo !== undefined && pozostalo > 0 && !dlug.zarchiwizowanoAt) wpisy.push({
+        id: `terminDlugu:${dlug.id}`, data: dlug.termin, zrodlo: 'dlugi', tytul: dlug.nazwa, opis: `${doMnie ? 'Termin zwrotu dla' : 'Termin mojej spłaty dla'}: ${osoba}`,
+        kwota: naJednostki(pozostalo), waluta: dlug.waluta, kierunek: doMnie ? 'przychod' : 'wydatek', planowany: true, adres,
+      })
+      let aktywneOperacje: OperacjaZobowiazania[] = []
+      try { aktywneOperacje = aktywneOperacjeZobowiazania(dlug, operacje) } catch { /* jak wyżej */ }
+      for (const operacja of aktywneOperacje) {
+        if (!wMiesiacu(operacja.dataOperacji) || !['splata', 'zwrot_nadplaty', 'umorzenie'].includes(operacja.rodzaj)) continue
+        const wplyw = operacja.rodzaj === 'splata' ? doMnie : !doMnie
+        wpisy.push({
+          id: `operacjaDlugu:${operacja.id}`, data: operacja.dataOperacji, zrodlo: 'dlugi', tytul: dlug.nazwa,
+          opis: `${osoba} · ${operacja.rodzaj === 'splata' ? 'spłata' : operacja.rodzaj === 'umorzenie' ? 'umorzenie' : 'zwrot nadpłaty'}`,
+          kwota: naJednostki(operacja.kwotaGrosze), waluta: operacja.waluta, kierunek: operacja.rodzaj === 'umorzenie' ? 'neutralny' : wplyw ? 'przychod' : 'wydatek', planowany: false, adres,
+        })
+      }
+    }
   }
 
-  const kolejnosc: ZrodloWpisuKalendarza[] = ['transakcje', 'zobowiazania', 'pule', 'rozliczenia']
+  const kolejnosc: ZrodloWpisuKalendarza[] = ['transakcje', 'zobowiazania', 'pule', 'rozliczenia', 'dlugi']
   return wpisy.sort((a, b) => a.data.localeCompare(b.data) || kolejnosc.indexOf(a.zrodlo) - kolejnosc.indexOf(b.zrodlo) || a.tytul.localeCompare(b.tytul, 'pl'))
 }
 

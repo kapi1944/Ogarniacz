@@ -93,7 +93,7 @@ export function WidokFinansow() {
   const zbudujPlatnoscStala = (f: Record<string, string>, e?: PlatnoscStala) => { const kwota = Number(f.kwota); return { ...(e ?? utworzMetadane()), nazwa: f.nazwa.trim(), rodzaj: (f.rodzaj || 'inna') as PlatnoscStala['rodzaj'], kwota, dzienMiesiaca: Math.min(31, Math.max(1, Number(f.dzienMiesiaca))), dataStartu: f.dataStartu || dzisiajIso(), kategoria: f.kategoria.trim(), aktywna: f.aktywna !== 'false' && f.aktywna !== 'nie', historiaKwot: e && e.kwota !== kwota ? [...(e.historiaKwot ?? []), { data: dzisiajIso(), kwota: e.kwota }] : e?.historiaKwot, updatedAt: terazIso() } as PlatnoscStala }
 
   return <div className="widok finanse">
-    <NaglowekWidoku tytul="Finanse" opis="Cash flow, zobowiązania, budżety, Pule i wspólne rozliczenia." akcje={zakladka === 'kalendarz' ? undefined : <label className="pole-inline"><span>Miesiąc</span><input type="month" value={miesiac} onChange={(e) => e.target.value && ustawMiesiac(e.target.value)} /></label>} />
+    <NaglowekWidoku tytul="Finanse" opis="Cash flow, zobowiązania, budżety, Pule, długi i wspólne rozliczenia." akcje={zakladka === 'kalendarz' ? undefined : <label className="pole-inline"><span>Miesiąc</span><input type="month" value={miesiac} onChange={(e) => e.target.value && ustawMiesiac(e.target.value)} /></label>} />
     <Zakladki zakladki={ZAKLADKI} aktywna={zakladka} wybierz={wybierzZakladke} etykieta="Sekcje finansów" idPanelu="finanse-panel" />
     <PanelZakladki idPanelu="finanse-panel" aktywna={zakladka}>
     {zakladka === 'przeglad' && <>
@@ -103,6 +103,7 @@ export function WidokFinansow() {
       {podsumujWaluty(miesiac, wydatki).filter((podsumowanie) => podsumowanie.waluta !== 'PLN').map((podsumowanie) => <Karta key={podsumowanie.waluta}><h2>Transakcje {podsumowanie.waluta}</h2><p>Przychody: {formatujKwote(podsumowanie.przychody, podsumowanie.waluta)} · Wydatki: {formatujKwote(podsumowanie.wydatki, podsumowanie.waluta)} · Bilans: {formatujKwote(podsumowanie.bilans, podsumowanie.waluta)}</p></Karta>)}
       {czyDostepFinansowWspolnych('odczyt') && <div className="finanse-skroty">
         <Karta><h2>Pule</h2><p>Gromadź środki na cel i zapisuj wpłaty oraz wydatki lokalnie, bez uczestników.</p><Link className="przycisk" to="/finanse/pule">Otwórz Pule</Link></Karta>
+        <Karta><h2>Długi i należności</h2><p>Kto jest Ci winien i komu Ty jesteś winien: spłaty, terminy i nadpłaty.</p><Link className="przycisk" to="/finanse/dlugi">Otwórz długi i należności</Link></Karta>
         <Karta><h2>Wspólne rozliczenia</h2><p>Wspólne zakupy, wyjazdy i podział kosztów między osobami.</p><Link className="przycisk" to="/finanse/rozliczenia">Otwórz wspólne rozliczenia</Link></Karta>
       </div>}
       <Karta><h2>Lekkie analizy</h2><div className="statystyki-mini"><span><strong>{formatujKwote(sumaKwot([suma, -wydatkiPoprzednie]))}</strong>zmiana vs poprzedni miesiąc</span><span><strong>{formatujKwote(stale)} / {formatujKwote(Math.max(0, sumaKwot([suma, -stale])))}</strong>stałe / zmienne</span><span><strong>{formatujKwote(sredniaMiesieczna)}</strong>średnia pełnych miesięcy</span></div></Karta>

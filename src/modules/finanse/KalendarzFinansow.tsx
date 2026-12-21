@@ -10,7 +10,7 @@ import { dzisiajIso } from '../../domain/fabryki'
 import { czyDostepFinansowWspolnych } from '../../services/UprawnieniaService'
 import { ETYKIETY_ZRODEL_KALENDARZA, grupujWpisyWedlugDnia, zbudujWpisyKalendarza, type WpisKalendarzaFinansow, type ZrodlaKalendarzaFinansow, type ZrodloWpisuKalendarza } from '../../services/KalendarzFinansow'
 
-const ZRODLA: ZrodloWpisuKalendarza[] = ['transakcje', 'zobowiazania', 'pule', 'rozliczenia']
+const ZRODLA: ZrodloWpisuKalendarza[] = ['transakcje', 'zobowiazania', 'pule', 'rozliczenia', 'dlugi']
 
 const formatujKwote = (kwota: number, waluta: string) => kwota.toLocaleString('pl-PL', { style: 'currency', currency: waluta })
 const znakKwoty = (wpis: WpisKalendarzaFinansow) => wpis.kierunek === 'przychod' ? '+' : wpis.kierunek === 'wydatek' ? '−' : ''
@@ -20,11 +20,12 @@ function useDaneWspolne(): ZrodlaKalendarzaFinansow['wspolne'] {
   const dostep = czyDostepFinansowWspolnych('odczyt')
   return useLiveQuery(async () => {
     if (!dostep) return undefined
-    const [kasy, operacjeKas, zakupyPul, sprzedazePul, rozliczenia, wydatkiGrupowe, zwrotyRozliczen] = await Promise.all([
+    const [kasy, operacjeKas, zakupyPul, sprzedazePul, rozliczenia, wydatkiGrupowe, zwrotyRozliczen, osobyFinansowe, zobowiazaniaFz, operacjeZobowiazan] = await Promise.all([
       baza.tabela('wspolneKasy').toArray(), baza.tabela('operacjeKas').toArray(), baza.tabela('zakupyPul').toArray(), baza.tabela('sprzedazePul').toArray(),
       baza.tabela('rozliczenia').toArray(), baza.tabela('wydatkiGrupowe').toArray(), baza.tabela('zwrotyRozliczen').toArray(),
+      baza.tabela('osobyFinansowe').toArray(), baza.tabela('zobowiazania').toArray(), baza.tabela('operacjeZobowiazan').toArray(),
     ])
-    return { kasy, operacjeKas, zakupyPul, sprzedazePul, rozliczenia, wydatkiGrupowe, zwrotyRozliczen } as NonNullable<ZrodlaKalendarzaFinansow['wspolne']>
+    return { kasy, operacjeKas, zakupyPul, sprzedazePul, rozliczenia, wydatkiGrupowe, zwrotyRozliczen, osobyFinansowe, zobowiazaniaFz, operacjeZobowiazan } as NonNullable<ZrodlaKalendarzaFinansow['wspolne']>
   }, [dostep])
 }
 
@@ -44,7 +45,7 @@ export function KalendarzFinansow({ miesiac, zmienMiesiac, zrodla }: {
   const aktywnyDzien = wybranyDzien?.startsWith(miesiac) ? wybranyDzien : dzisiaj.startsWith(miesiac) ? dzisiaj : [...dni.keys()][0]
   const wpisyDnia = aktywnyDzien ? dni.get(aktywnyDzien) ?? [] : []
   const przelaczZrodlo = (zrodlo: ZrodloWpisuKalendarza) => ustawWidoczneZrodla((obecne) => obecne.includes(zrodlo) ? obecne.filter((x) => x !== zrodlo) : [...obecne, zrodlo])
-  const dostepneZrodla = ZRODLA.filter((zrodlo) => wspolne || (zrodlo !== 'pule' && zrodlo !== 'rozliczenia'))
+  const dostepneZrodla = ZRODLA.filter((zrodlo) => wspolne || (zrodlo !== 'pule' && zrodlo !== 'rozliczenia' && zrodlo !== 'dlugi'))
 
   return <div className="kalendarz-finansow">
     <Karta>
@@ -59,7 +60,7 @@ export function KalendarzFinansow({ miesiac, zmienMiesiac, zrodla }: {
         </div>} />
     </Karta>
     <Karta>
-      {!aktywnyDzien ? <PustyStan tytul="Brak wpisów w tym miesiącu" opis="Transakcje, płatności, Pule i rozliczenia z tego miesiąca pojawią się w kalendarzu." /> : <>
+      {!aktywnyDzien ? <PustyStan tytul="Brak wpisów w tym miesiącu" opis="Transakcje, płatności, Pule, rozliczenia oraz długi z tego miesiąca pojawią się w kalendarzu." /> : <>
         <h2 className="kalendarz-finansow__tytul-dnia">{format(parseISO(aktywnyDzien), 'EEEE, d MMMM', { locale: pl })}<small>{wpisyDnia.length ? `${wpisyDnia.length} ${wpisyDnia.length === 1 ? 'wpis' : wpisyDnia.length < 5 ? 'wpisy' : 'wpisów'}` : 'brak wpisów'}</small></h2>
         {wpisyDnia.length === 0 ? <p className="kalendarz-finansow__pusto">Tego dnia nic nie zapisano.</p> : <ul className="kalendarz-finansow__lista">
           {wpisyDnia.map((wpis) => <li key={wpis.id}>

@@ -7,6 +7,7 @@ import { zarejestrujSprzedazPuli, skorygujSprzedazPuli, pobierzSprzedazePuli, ty
 import { cenaCalkowitaZJednostkowej } from '../../server/wspolne/ObliczeniaPul.ts'
 import { przygotujBackupDoPrzywracania, przywrocBackup, utworzBackup } from './BackupService'
 import { pobierzKolejkeSynchronizacji } from '../data/KolejkaSynchronizacji'
+import { pobierzDlugi, stornujOperacjeZobowiazania, zarejestrujOperacjeZobowiazania, type DaneOperacjiDlugu } from './ZobowiazaniaService'
 
 const noweId = () => crypto.randomUUID(), polecenie = (oczekiwanaRewizja = 0) => ({ idZapisu: noweId(), oczekiwanaRewizja })
 let pulaId: string, zakupId: string, partie: string[]
@@ -37,11 +38,11 @@ it('obsługuje wiele pozycji i partii oraz kontroluje łączny rozchód tej same
   const zaDuzo = dane(1); zaDuzo.pozycje.push({ ...zaDuzo.pozycje[0], id: noweId() }); zaDuzo.otrzymanoGrosze = 2000
   await expect(sprzedaj(zaDuzo)).rejects.toThrow(); expect(await baza.tabela('sprzedazePul').count()).toBe(1)
 })
-it('idempotencja, inne dane tego ID, rewizje i brak pełnej zapłaty', async () => {
+it('idempotencja, inne dane tego ID, rewizje i niepełna zapłata bez kupującego', async () => {
   const wartosci = dane(), id = noweId(), zapis = polecenie()
   await zarejestrujSprzedazPuli(pulaId, id, wartosci, zapis, 1, rewizje()); await zarejestrujSprzedazPuli(pulaId, id, wartosci, zapis, 1, rewizje())
   await expect(zarejestrujSprzedazPuli(pulaId, id, { ...wartosci, opis: 'Inny' }, zapis, 1, rewizje())).rejects.toThrow()
-  await expect(sprzedaj({ ...dane(), otrzymanoGrosze: 1 })).rejects.toThrow('pełnej zapłaty')
+  await expect(sprzedaj({ ...dane(), otrzymanoGrosze: 1 })).rejects.toThrow('kupującego')
   await expect(zarejestrujSprzedazPuli(pulaId, noweId(), dane(), polecenie(), 1, [{ id: zakupId, rewizja: 0 }])).rejects.toThrow()
 })
 it('zwrot częściowy bez gotówki przywraca dokładny koszt, a uszkodzenie daje stratę', async () => {
@@ -55,7 +56,7 @@ it('zwrot częściowy bez gotówki przywraca dokładny koszt, a uszkodzenie daje
 })
 it('korekta ceny wymaga rzeczywistego rozliczenia, ponowienie nie dubluje gotówki', async () => {
   const wartosci = dane(), id = await sprzedaj(wartosci), k = korekta(wartosci.pozycje[0].id, { rodzaj: 'cena', zmianaCenyGrosze: 200 })
-  await expect(skorygujSprzedazPuli(id, noweId(), k, polecenie(1), 1, rewizje())).rejects.toThrow('FZ-6')
+  await expect(skorygujSprzedazPuli(id, noweId(), k, polecenie(1), 1, rewizje())).rejects.toThrow('rozliczyć od razu')
   k.rozliczonoGrosze = 200; const zapis = polecenie(1), korektaId = noweId()
   await skorygujSprzedazPuli(id, korektaId, k, zapis, 1, rewizje()); await skorygujSprzedazPuli(id, korektaId, k, zapis, 1, rewizje())
   expect(await baza.tabela('operacjeKas').count()).toBe(3)
@@ -99,4 +100,54 @@ it('wycofuje sprzedaż, płatność i historię przy awarii oraz odmawia Edytoro
   vi.restoreAllMocks(); ustawBiezacyDostep((modul) => modul !== 'ustawienia'); await expect(sprzedaj()).rejects.toThrow()
   ustawBiezacyDostep(() => true); const pierwsza = baza, druga = new BazaOgarniacza('test-fz5-obcy-' + noweId())
   try { ustawBazePrzedUruchomieniem(druga); await druga.open(); await expect(sprzedaj()).rejects.toThrow(); expect(await druga.tabela('sprzedazePul').count()).toBe(0) } finally { await druga.delete(); ustawBazePrzedUruchomieniem(pierwsza) }
+})
+
+// FZ-6: sprzedaż z odroczoną płatnością i nadpłatą. Kwoty w groszach odpowiadają przykładowi §10 kontraktu.
+async function dlugSprzedazy(sprzedazId: string) { const sprzedaz = await baza.tabela('sprzedazePul').get(sprzedazId); return (await pobierzDlugi()).dlugi.find((widok) => widok.dlug.id === sprzedaz?.zobowiazanieId)! }
+async function operacjaDlugu(zobowiazanieId: string, rodzaj: DaneOperacjiDlugu['rodzaj'], kwotaGrosze: number, potwierdzonoNadplate = false) {
+  const rewizja = (await baza.tabela('zobowiazania').get(zobowiazanieId))!.rewizja
+  await zarejestrujOperacjeZobowiazania(zobowiazanieId, noweId(), { rodzaj, kwotaGrosze, dataOperacji: '2026-11-10', opis: '', potwierdzonoNadplate }, polecenie(rewizja))
+}
+const zKupujacym = (wartosci: DaneSprzedazyPuli, kupujacyId = noweId()): DaneSprzedazyPuli => ({ ...wartosci, kupujacy: { id: kupujacyId, rewizja: 0, nowy: { nazwa: 'Kupujący' } }, zobowiazanieId: noweId() })
+
+it('sprzedaż 60 przy wpłacie 20 tworzy należność 40; spłaty 30 i 15 oraz zwrot 5 liczą się raz i nie zmieniają marży', async () => {
+  const id = await sprzedaj(zKupujacym({ ...dane(3, 6000), otrzymanoGrosze: 2000 }))
+  let widok = await dlugSprzedazy(id), pula = (await pobierzSprzedazePuli(pulaId)).wynik!
+  expect(widok.dlug).toMatchObject({ kierunek: 'do_mnie', kwotaPoczatkowaGrosze: 4000, rolaZapisu: 'naleznosc_sprzedazy', zrodlo: { rodzaj: 'sprzedaz_puli', id, pulaId } })
+  expect(pula.bilansGotowkowyGrosze).toBe(0); expect(pula.naleznosci.doOtrzymaniaGrosze).toBe(4000); expect(pula.marza.marzaGrosze).toBe(5000)
+  await operacjaDlugu(widok.dlug.id, 'splata', 3000)
+  await expect(operacjaDlugu(widok.dlug.id, 'splata', 1500)).rejects.toThrow('nadpłat')
+  await operacjaDlugu(widok.dlug.id, 'splata', 1500, true)
+  widok = await dlugSprzedazy(id); pula = (await pobierzSprzedazePuli(pulaId)).wynik!
+  expect(widok.wynik).toMatchObject({ pozostaloGrosze: -500, status: 'nadplata' }); expect(pula.bilansGotowkowyGrosze).toBe(4500); expect(pula.naleznosci.doOddaniaGrosze).toBe(500); expect(pula.marza.marzaGrosze).toBe(5000)
+  await operacjaDlugu(widok.dlug.id, 'zwrot_nadplaty', 500)
+  pula = (await pobierzSprzedazePuli(pulaId)).wynik!
+  expect(pula.bilansGotowkowyGrosze).toBe(4000); expect((await dlugSprzedazy(id)).wynik?.pozostaloGrosze).toBe(0)
+  expect(await baza.tabela('operacjeKas').count()).toBe(2)
+})
+
+it('zero wpłaty nie tworzy pustej płatności, a nadpłata początkowa daje dług do oddania po potwierdzeniu', async () => {
+  const bezWplaty = await sprzedaj(zKupujacym({ ...dane(1, 1000), otrzymanoGrosze: 0 }))
+  expect((await baza.tabela('sprzedazePul').get(bezWplaty))?.operacjaPierwszejZaplatyId).toBeUndefined()
+  expect((await dlugSprzedazy(bezWplaty)).dlug.kwotaPoczatkowaGrosze).toBe(1000); expect(await baza.tabela('operacjeKas').count()).toBe(1)
+  const zaDuzo = zKupujacym({ ...dane(1, 1000), otrzymanoGrosze: 1200 })
+  await expect(sprzedaj(zaDuzo)).rejects.toThrow('Potwierdź nadpłatę')
+  const id = await sprzedaj({ ...zaDuzo, potwierdzonoNadplate: true })
+  expect((await dlugSprzedazy(id)).dlug).toMatchObject({ kierunek: 'ode_mnie', kwotaPoczatkowaGrosze: 200, rolaZapisu: 'nadplata_poczatkowa' })
+  expect((await baza.tabela('operacjeKas').toArray()).filter((operacja) => operacja.kwotaGrosze === 1200)).toHaveLength(1)
+})
+
+it('korekta ceny sprzedaży z długiem zmienia należność, a anulowanie po częściowej spłacie daje nadpłatę do zwrotu', async () => {
+  const wartosci = zKupujacym({ ...dane(3, 1000), otrzymanoGrosze: 400 }), id = await sprzedaj(wartosci), dlugId = (await dlugSprzedazy(id)).dlug.id
+  const obnizka = korekta(wartosci.pozycje[0].id, { rodzaj: 'cena', zmianaCenyGrosze: -200, rozliczonoGrosze: -200 })
+  await expect(skorygujSprzedazPuli(id, noweId(), obnizka, polecenie(1), 1, rewizje())).rejects.toThrow('ma dług')
+  const korektaId = noweId(); await skorygujSprzedazPuli(id, korektaId, { ...obnizka, rozliczonoGrosze: 0 }, polecenie(1), 1, rewizje())
+  expect((await dlugSprzedazy(id)).wynik?.pozostaloGrosze).toBe(400)
+  await expect(stornujOperacjeZobowiazania(korektaId, noweId(), '', polecenie(1))).rejects.toThrow('korekta sprzedaży')
+  await expect(operacjaDlugu(dlugId, 'korekta_kwoty', 100)).rejects.toThrow('korekta tej sprzedaży')
+  await skorygujSprzedazPuli(id, noweId(), korekta(wartosci.pozycje[0].id, { rodzaj: 'anulowanie' }), polecenie(2), 1, rewizje())
+  expect((await dlugSprzedazy(id)).wynik).toMatchObject({ pozostaloGrosze: -400, status: 'nadplata' })
+  await operacjaDlugu(dlugId, 'zwrot_nadplaty', 400)
+  const pula = (await pobierzSprzedazePuli(pulaId)).wynik!
+  expect(pula.zapas.partie[0].liczbaSztuk).toBe(3); expect(pula.bilansGotowkowyGrosze).toBe(-2000); expect(pula.marza.marzaGrosze).toBe(0)
 })
