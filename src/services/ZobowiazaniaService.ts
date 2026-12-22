@@ -160,7 +160,10 @@ export async function stornujOperacjeZobowiazania(operacjaId: string, id: string
 }
 
 export type StatusDlugu = ReturnType<typeof obliczZobowiazanie>['status']
-export const ETYKIETY_STATUSU: Record<StatusDlugu, string> = { otwarte: 'Otwarty', czesciowo_splacone: 'Częściowo spłacony', splacone: 'Spłacony', zamkniete_z_umorzeniem: 'Zamknięty z umorzeniem', nadplata: 'Nadpłata do zwrotu' }
+/** Krótkie etykiety znaczników statusu (mieszczą się w górnym pasku karty na telefonie). */
+export const ETYKIETY_STATUSU: Record<StatusDlugu, string> = { otwarte: 'Otwarty', czesciowo_splacone: 'W spłacie', splacone: 'Spłacony', zamkniete_z_umorzeniem: 'Umorzony', nadplata: 'Nadpłata' }
+/** Pełny opis statusu dla czytników ekranu i podpowiedzi. */
+export const OPISY_STATUSU: Record<StatusDlugu, string> = { otwarte: 'Otwarty, bez spłat', czesciowo_splacone: 'Częściowo spłacony', splacone: 'Spłacony w całości', zamkniete_z_umorzeniem: 'Zamknięty z umorzeniem', nadplata: 'Nadpłata do zwrotu' }
 
 export interface WidokDlugu {
   dlug: Zobowiazanie

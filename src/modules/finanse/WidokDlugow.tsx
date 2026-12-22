@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CalendarPlus } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAplikacja } from '../../app/KontekstAplikacji'
@@ -8,7 +9,7 @@ import { PanelZakladki, Zakladki } from '../../components/Zakladki'
 import { useZakladkaZAdresu } from '../../hooks/useZakladkaZAdresu'
 import type { OperacjaZobowiazania, OsobaFinansowa, Zobowiazanie } from '../../../server/wspolne/modelePulZobowiazan.ts'
 import { czyDostepFinansowWspolnych } from '../../services/UprawnieniaService'
-import { ETYKIETY_STATUSU, pobierzDlugi, RODZAJE_OPERACJI, stornujOperacjeZobowiazania, zmienZobowiazanie, type DaneOperacjiDlugu, type StatusDlugu, type SumaWaluty, type WidokDlugu } from '../../services/ZobowiazaniaService'
+import { ETYKIETY_STATUSU, OPISY_STATUSU, pobierzDlugi, RODZAJE_OPERACJI, stornujOperacjeZobowiazania, zmienZobowiazanie, type DaneOperacjiDlugu, type StatusDlugu, type SumaWaluty, type WidokDlugu } from '../../services/ZobowiazaniaService'
 import type { PolecenieZapisuFinansowego } from '../../services/ZapisFinansowWspolnych'
 import { useObslugaWstecz } from '../../platform/obslugaWstecz'
 import { FormularzDlugu, FormularzEdycjiDlugu, FormularzOperacjiDlugu, FormularzOsoby } from './FormularzeDlugow'
@@ -57,14 +58,18 @@ function KartaDlugu({ widok }: { widok: WidokDlugu }) {
   return <article className={`dlugi-karta${dlug.zarchiwizowanoAt ? ' dlugi-karta--archiwum' : ''}`}>
     <div className="dlugi-karta__glowa">
       <h3><Link to={`/finanse/dlugi/${dlug.id}`}>{dlug.nazwa}</Link></h3>
-      {wynik && <Znacznik wariant={WARIANT_STATUSU[wynik.status]}>{ETYKIETY_STATUSU[wynik.status]}</Znacznik>}
+      <div className="dlugi-znaczniki">
+        {wynik && <Znacznik wariant={WARIANT_STATUSU[wynik.status]} opis={OPISY_STATUSU[wynik.status]}>{ETYKIETY_STATUSU[wynik.status]}</Znacznik>}
+        {widok.przeterminowane && <Znacznik wariant="blad">Po terminie</Znacznik>}
+        {dlug.zarchiwizowanoAt && <Znacznik>Archiwum</Znacznik>}
+      </div>
     </div>
     <p className="dlugi-karta__osoba">{osoba ? etykietaOsoby(osoba) : 'Nieznana osoba'}{widok.pula && <> · ze sprzedaży w Puli „{widok.pula.nazwa}”</>}</p>
     {widok.blad ? <Komunikat typ="blad">{widok.blad}</Komunikat> : wynik ? <>
       <p className="dlugi-karta__kwota"><strong className={wynik.pozostaloGrosze < 0 ? 'dlugi-kwota--minus' : ''}>{kwotaDoWyswietlenia(Math.abs(wynik.pozostaloGrosze), dlug.waluta)}</strong> <span>{wynik.pozostaloGrosze < 0 ? 'nadpłaty do oddania' : wynik.pozostaloGrosze ? `pozostało z ${kwotaDoWyswietlenia(dlug.kwotaPoczatkowaGrosze, dlug.waluta)}` : 'rozliczone'}</span></p>
       <progress className="dlugi-karta__postep" max={100} value={zaplacono} aria-label={`Rozliczono ${zaplacono}%`} />
     </> : <p className="dlugi-podpowiedz">Kwota niedostępna przy niekompletnych danych.</p>}
-    <p className="dlugi-karta__termin">{dlug.termin ? <>Termin: {dataDoWyswietlenia(dlug.termin)}{widok.przeterminowane && <> <Znacznik wariant="blad">Po terminie</Znacznik></>}</> : 'Bez terminu'}{dlug.zarchiwizowanoAt && <> · <Znacznik>Archiwum</Znacznik></>}</p>
+    <p className="dlugi-karta__termin">{dlug.termin ? `Termin: ${dataDoWyswietlenia(dlug.termin)}` : 'Bez terminu'}</p>
   </article>
 }
 
@@ -190,21 +195,20 @@ function SzczegolyDlugu({ id }: { id: string }) {
     {dlug.zarchiwizowanoAt && <Komunikat>Dług jest w archiwum. Przywróć go, aby zapisać spłatę lub inną operację.</Komunikat>}
     <Karta klasa="dlugi-przeglad">
       <div className="dlugi-przeglad__pasek">
-        <span aria-hidden="true" />
-        <Znacznik wariant={widok.przeterminowane ? 'blad' : 'neutralny'}>{dlug.termin ? `${widok.przeterminowane ? 'Po terminie' : 'Termin'}: ${dataDoWyswietlenia(dlug.termin)}` : 'Bez terminu'}</Znacznik>
+        <div className="dlugi-przeglad__status">{stan && <Znacznik wariant={WARIANT_STATUSU[stan.status]} opis={OPISY_STATUSU[stan.status]}>{ETYKIETY_STATUSU[stan.status]}</Znacznik>}</div>
+        <Znacznik wariant={widok.przeterminowane ? 'blad' : 'neutralny'} opis={dlug.termin ? `${widok.przeterminowane ? 'Po terminie' : 'Termin'}: ${dataDoWyswietlenia(dlug.termin)}` : undefined}>{dlug.termin ? <>{widok.przeterminowane ? 'Po terminie ' : 'Termin '}{dataDoWyswietlenia(dlug.termin)}</> : 'Bez terminu'}</Znacznik>
         <div className="dlugi-przeglad__menu">{menu.length > 0 && <MenuAkcji etykieta="Więcej akcji długu" pozycje={menu} />}</div>
       </div>
       {stan && <div className="dlugi-przeglad__glowna">
         <span>{stan.pozostaloGrosze < 0 ? 'Nadpłata do oddania' : 'Pozostało'}</span>
         <strong className={stan.pozostaloGrosze < 0 ? 'dlugi-kwota--minus' : ''}>{kwotaDoWyswietlenia(Math.abs(stan.pozostaloGrosze), dlug.waluta)}</strong>
-        <Znacznik wariant={WARIANT_STATUSU[stan.status]}>{ETYKIETY_STATUSU[stan.status]}</Znacznik>
       </div>}
       <dl className="pule-podsumowanie">
         <dt>Kwota początkowa</dt><dd>{kwotaDoWyswietlenia(dlug.kwotaPoczatkowaGrosze, dlug.waluta)}</dd>
         {stan && <><dt>{doMnie ? 'Otrzymano' : 'Spłacono'}</dt><dd>{kwotaDoWyswietlenia(stan.zaplaconoGrosze, dlug.waluta)}</dd></>}
         {!!stan?.umorzonoGrosze && <><dt>Umorzono</dt><dd>{kwotaDoWyswietlenia(stan.umorzonoGrosze, dlug.waluta)}</dd></>}
-        <dt>Powstał</dt><dd>{dataDoWyswietlenia(dlug.dataPowstania)}</dd>
       </dl>
+      <p className="dlugi-przeglad__meta"><CalendarPlus size={14} aria-hidden="true" />Powstał {dataDoWyswietlenia(dlug.dataPowstania)}</p>
       {widok.pula && <p>Źródło: sprzedaż w Puli <Link to={`/finanse/pule/${widok.pula.id}`}>„{widok.pula.nazwa}”</Link>. Spłaty od razu zmieniają bilans tej Puli.</p>}
       {dlug.opis && <p className="dlugi-notatka">{dlug.opis}</p>}
       <p className="dlugi-podpowiedz">Przypomnienia: {dlug.przypomnienia.aktywne ? (dlug.termin ? '3 dni przed, w dniu i co tydzień po terminie' : 'w sobotnim podsumowaniu') : 'wyłączone'}</p>

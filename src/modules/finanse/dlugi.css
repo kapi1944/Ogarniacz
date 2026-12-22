@@ -2,7 +2,8 @@
 .dlugi-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
 .dlugi-karta { display: grid; gap: 6px; min-width: 0; padding: 14px; background: var(--panel); border: 1px solid var(--obramowanie); border-radius: var(--promien); }
 .dlugi-karta--archiwum { opacity: .75; }
-.dlugi-karta__glowa { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+/* wrap-reverse: przy długim tytule znaczniki przechodzą nad tytuł, nie pod niego. */
+.dlugi-karta__glowa { display: flex; flex-wrap: wrap-reverse; align-items: flex-end; justify-content: space-between; gap: 8px; }
 .dlugi-karta__glowa h3 { margin: 0; font-size: 1rem; min-width: 0; }
 .dlugi-karta__glowa h3 a { display: inline-flex; align-items: center; min-height: 44px; }
 .dlugi-karta__osoba, .dlugi-karta__termin { margin: 0; color: var(--tekst-2); font-size: .85rem; }
@@ -24,10 +25,13 @@
 .dlugi-osoba p { margin: 4px 0; }
 .dlugi-przeglad__pasek { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 12px; }
 .dlugi-przeglad__menu { justify-self: end; }
+.dlugi-przeglad__status { justify-self: start; min-width: 0; }
+.dlugi-przeglad__meta { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--obramowanie); color: var(--tekst-2); font-size: .85rem; }
+.dlugi-znaczniki { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .dlugi-przeglad__glowna { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-bottom: 12px; }
 .dlugi-przeglad__glowna span { color: var(--tekst-2); }
 .dlugi-przeglad__glowna strong { font-size: 1.6rem; }
-.dlugi-notatka { white-space: pre-wrap; }
+.dlugi-notatka { white-space: pre-wrap; margin-top: 12px; }
 .dlugi-historia { display: grid; margin: 0; padding: 0; list-style: none; }
 .dlugi-historia li { display: grid; gap: 6px; padding-block: 12px; border-bottom: 1px solid var(--obramowanie); }
 .dlugi-historia li:last-child { border-bottom: 0; }
