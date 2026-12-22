@@ -9,7 +9,10 @@
 .dlugi-karta__kwota { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 0; }
 .dlugi-karta__kwota strong { font-size: 1.25rem; }
 .dlugi-karta__kwota span { color: var(--tekst-2); font-size: .85rem; }
-.dlugi-karta__postep { display: block; width: 100%; height: 6px; accent-color: var(--akcent); }
+.dlugi-karta__postep { display: block; width: 100%; height: 12px; border: 0; border-radius: 999px; overflow: hidden; appearance: none; background: var(--obramowanie); accent-color: var(--akcent); }
+.dlugi-karta__postep::-webkit-progress-bar { background: var(--obramowanie); border-radius: 999px; }
+.dlugi-karta__postep::-webkit-progress-value { background: var(--akcent); border-radius: 999px; }
+.dlugi-karta__postep::-moz-progress-bar { background: var(--akcent); border-radius: 999px; }
 .dlugi-kwota--plus { color: var(--sukces); }
 .dlugi-kwota--minus { color: var(--blad); }
 .dlugi-podpowiedz { margin: 0; color: var(--tekst-2); font-size: .85rem; }
@@ -19,6 +22,8 @@
 .dlugi-osoba dd { margin: 0; text-align: right; font-weight: 700; }
 .dlugi-osoba dl { margin: 4px 0; }
 .dlugi-osoba p { margin: 4px 0; }
+.dlugi-przeglad__pasek { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 12px; }
+.dlugi-przeglad__menu { justify-self: end; }
 .dlugi-przeglad__glowna { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-bottom: 12px; }
 .dlugi-przeglad__glowna span { color: var(--tekst-2); }
 .dlugi-przeglad__glowna strong { font-size: 1.6rem; }

@@ -36,7 +36,7 @@ it('zapisuje spłatę, wymaga potwierdzenia nadpłaty i pozwala cofnąć zapis',
   await dodajOsobeFinansowa(osobaId, { nazwa: 'Marek' }, polecenie())
   await utworzZobowiazanie(id, { osobaId, kierunek: 'do_mnie', nazwa: 'Pożyczka', kwotaPoczatkowaGrosze: 10000, waluta: 'PLN', dataPowstania: '2026-12-01', opis: '', rodzajZrodla: 'pozyczka', rewizjaOsoby: 1 }, polecenie())
   pokaz(`/finanse/dlugi/${id}`)
-  fireEvent.click(await screen.findByRole('button', { name: 'Zapisz otrzymaną spłatę' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Wprowadź spłatę' }))
   wpisz('Kwota', '120,00')
   fireEvent.click(screen.getByRole('button', { name: 'Zapisz: spłata' }))
   expect(await screen.findByText(/Potwierdź nadpłatę/)).toBeInTheDocument()

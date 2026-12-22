@@ -183,12 +183,17 @@ function SzczegolyDlugu({ id }: { id: string }) {
   ]
   return <div className="widok pule dlugi">
     <Link to={powrot}>← Długi i należności</Link>
-    <NaglowekWidoku tytul={dlug.nazwa} opis={`${doMnie ? 'Należność od' : 'Mój dług wobec'}: ${osoba ? etykietaOsoby(osoba) : 'nieznana osoba'}`} akcje={menu.length ? <MenuAkcji etykieta="Więcej akcji długu" pozycje={menu} /> : undefined} />
+    <NaglowekWidoku tytul={dlug.nazwa} opis={`${doMnie ? 'Należność od' : 'Mój dług wobec'}: ${osoba ? etykietaOsoby(osoba) : 'nieznana osoba'}`} />
     {komunikat && <Komunikat typ="sukces">{komunikat}</Komunikat>}
     {wynik.dane.ograniczenie && <Komunikat typ="blad">Niekompletne dane — kwota jest niedostępna: {wynik.dane.ograniczenie}</Komunikat>}
     {widok.blad && <Komunikat typ="blad">{widok.blad}</Komunikat>}
     {dlug.zarchiwizowanoAt && <Komunikat>Dług jest w archiwum. Przywróć go, aby zapisać spłatę lub inną operację.</Komunikat>}
     <Karta klasa="dlugi-przeglad">
+      <div className="dlugi-przeglad__pasek">
+        <span aria-hidden="true" />
+        <Znacznik wariant={widok.przeterminowane ? 'blad' : 'neutralny'}>{dlug.termin ? `${widok.przeterminowane ? 'Po terminie' : 'Termin'}: ${dataDoWyswietlenia(dlug.termin)}` : 'Bez terminu'}</Znacznik>
+        <div className="dlugi-przeglad__menu">{menu.length > 0 && <MenuAkcji etykieta="Więcej akcji długu" pozycje={menu} />}</div>
+      </div>
       {stan && <div className="dlugi-przeglad__glowna">
         <span>{stan.pozostaloGrosze < 0 ? 'Nadpłata do oddania' : 'Pozostało'}</span>
         <strong className={stan.pozostaloGrosze < 0 ? 'dlugi-kwota--minus' : ''}>{kwotaDoWyswietlenia(Math.abs(stan.pozostaloGrosze), dlug.waluta)}</strong>
@@ -199,13 +204,12 @@ function SzczegolyDlugu({ id }: { id: string }) {
         {stan && <><dt>{doMnie ? 'Otrzymano' : 'Spłacono'}</dt><dd>{kwotaDoWyswietlenia(stan.zaplaconoGrosze, dlug.waluta)}</dd></>}
         {!!stan?.umorzonoGrosze && <><dt>Umorzono</dt><dd>{kwotaDoWyswietlenia(stan.umorzonoGrosze, dlug.waluta)}</dd></>}
         <dt>Powstał</dt><dd>{dataDoWyswietlenia(dlug.dataPowstania)}</dd>
-        <dt>Termin</dt><dd>{dlug.termin ? dataDoWyswietlenia(dlug.termin) : 'bez terminu'}{widok.przeterminowane && <> <Znacznik wariant="blad">Po terminie</Znacznik></>}</dd>
-        <dt>Przypomnienia</dt><dd>{dlug.przypomnienia.aktywne ? (dlug.termin ? '3 dni przed, w dniu i co tydzień po terminie' : 'w sobotnim podsumowaniu') : 'wyłączone'}</dd>
       </dl>
       {widok.pula && <p>Źródło: sprzedaż w Puli <Link to={`/finanse/pule/${widok.pula.id}`}>„{widok.pula.nazwa}”</Link>. Spłaty od razu zmieniają bilans tej Puli.</p>}
       {dlug.opis && <p className="dlugi-notatka">{dlug.opis}</p>}
+      <p className="dlugi-podpowiedz">Przypomnienia: {dlug.przypomnienia.aktywne ? (dlug.termin ? '3 dni przed, w dniu i co tydzień po terminie' : 'w sobotnim podsumowaniu') : 'wyłączone'}</p>
       {edycja && <div className="akcje-formularza">
-        <button className="przycisk przycisk--glowny" onClick={() => ustawFormularz('splata')}>{doMnie ? 'Zapisz otrzymaną spłatę' : 'Zapisz moją spłatę'}</button>
+        <button className="przycisk przycisk--glowny" onClick={() => ustawFormularz('splata')}>Wprowadź spłatę</button>
         {stan && stan.pozostaloGrosze < 0 && <button className="przycisk" onClick={() => ustawFormularz('zwrot_nadplaty')}>{doMnie ? 'Oddaj nadpłatę' : 'Zapisz zwrot nadpłaty'}</button>}
       </div>}
     </Karta>
