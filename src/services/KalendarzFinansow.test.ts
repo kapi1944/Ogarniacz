@@ -45,3 +45,27 @@ it('dołącza Pule i rozliczenia, pomija usunięte wpisy i gotówkowe odbicia za
   ])
   expect([...grupujWpisyWedlugDnia(wpisy).keys()]).toEqual(['2026-12-08', '2026-12-09'])
 })
+
+it('pokazuje długi: powstanie pożyczki, termin otwartej reszty i spłaty bez storna; spłacony dług nie ma terminu', () => {
+  const fz = (id: string) => ({ ...meta(id), rewizja: 1, historiaWersji: [], idOperacjiZrodlowej: id, rolaZapisu: 'test' })
+  const przypomnienia = { aktywne: true, przedTerminDni: [1], wDniuTerminu: true, poTerminieCoDni: 7, godzina: '10:00', strefaCzasowa: 'Europe/Warsaw' }
+  const dlug = (id: string, kierunek: 'do_mnie' | 'ode_mnie', termin: string) => ({ ...fz(id), osobaId: 'o', kierunek, nazwa: `Dług ${id}`, kwotaPoczatkowaGrosze: 10000, waluta: 'PLN', dataPowstania: '2026-12-02', termin, opis: '', zrodlo: { rodzaj: 'pozyczka' as const }, przypomnienia })
+  const splata = (id: string, zobowiazanieId: string, kwotaGrosze: number) => ({ ...fz(id), zobowiazanieId, rodzaj: 'splata' as const, kwotaGrosze, waluta: 'PLN', dataOperacji: '2026-12-05', opis: '' })
+  const wpisy = zbudujWpisyKalendarza({
+    ...puste,
+    wspolne: {
+      kasy: [], operacjeKas: [], zakupyPul: [], sprzedazePul: [], rozliczenia: [], wydatkiGrupowe: [], zwrotyRozliczen: [],
+      osobyFinansowe: [{ ...fz('o'), nazwa: 'Marek' }],
+      zobowiazaniaFz: [dlug('a', 'do_mnie', '2026-12-20'), dlug('b', 'ode_mnie', '2026-12-22')],
+      operacjeZobowiazan: [splata('s1', 'a', 4000), splata('s2', 'b', 10000), splata('s4', 'a', 1000), { ...splata('s3', 'a', 0), rodzaj: 'storno' as const, operacjaKorygowanaId: 's4' }],
+    },
+  }, '2026-12')
+  expect(wpisy.map((wpis) => [wpis.data, wpis.opis, wpis.kwota, wpis.kierunek, wpis.planowany])).toEqual([
+    ['2026-12-02', 'Należność od: Marek · powstanie', 100, 'neutralny', false],
+    ['2026-12-02', 'Mój dług wobec: Marek · powstanie', 100, 'neutralny', false],
+    ['2026-12-05', 'Marek · spłata', 40, 'przychod', false],
+    ['2026-12-05', 'Marek · spłata', 100, 'wydatek', false],
+    ['2026-12-20', 'Termin zwrotu dla: Marek', 60, 'przychod', true],
+  ])
+  expect(wpisy.every((wpis) => wpis.zrodlo === 'dlugi' && wpis.adres.startsWith('/finanse/dlugi/'))).toBe(true)
+})

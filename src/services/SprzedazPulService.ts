@@ -6,27 +6,45 @@ import { cenaJednostkowaZCalkowitej, sumaGroszy } from '../../server/wspolne/Obl
 import { obliczProjekcjePuli } from '../../server/wspolne/ProjekcjePul.ts'
 import { obrazPul, pobierzWidokPuli } from './WspolneKasyService'
 import { wymagajRekordu, wTransakcjiFinansowej, zapiszGrupeFinansowa, type PolecenieZapisuFinansowego } from './ZapisFinansowWspolnych'
+import { domyslnePrzypomnienia, zapisNowejOsoby } from './ZobowiazaniaService'
 
 const schematPozycji = z.object(schematSprzedazyPuli.shape.pozycje.element.shape).omit({ createdAt: true, updatedAt: true, usunietoAt: true, cenaJednostkowa: true }).strict()
-const schematDanych = schematSprzedazyPuli.pick({ dataSprzedazy: true, opis: true }).extend({ pozycje: z.array(schematPozycji).min(1).max(100), otrzymanoGrosze: z.number().int().safe().nonnegative(), platnoscId: z.uuid() }).strict()
+const schematKupujacego = z.object({ id: z.uuid(), rewizja: z.number().int().safe().nonnegative(), nowy: z.object({ nazwa: z.string().trim().min(1, 'Wpisz nazwę kupującego.'), wyroznik: z.string().trim().optional() }).strict().optional() }).strict()
+const schematDanych = schematSprzedazyPuli.pick({ dataSprzedazy: true, opis: true }).extend({
+  pozycje: z.array(schematPozycji).min(1).max(100), otrzymanoGrosze: z.number().int().safe().nonnegative(), platnoscId: z.uuid(),
+  /** FZ-6: kupujący (istniejący lub nowy) wymagany, gdy wpłata różni się od ceny. */
+  kupujacy: schematKupujacego.optional(), zobowiazanieId: z.uuid().optional(), terminDlugu: z.iso.date().optional(), potwierdzonoNadplate: z.boolean().optional(),
+}).strict()
 export type DaneSprzedazyPuli = z.infer<typeof schematDanych>
 
 export async function zarejestrujSprzedazPuli(pulaId: string, id: string, dane: DaneSprzedazyPuli, polecenie: PolecenieZapisuFinansowego, rewizjaPuli: number, rewizjeZakupow: { id: string; rewizja: number }[]) {
   const poprawne = schematDanych.parse(dane)
   const cena = sumaGroszy(poprawne.pozycje.map((pozycja) => pozycja.cenaCalkowitaGrosze))
-  if (cena !== poprawne.otrzymanoGrosze) throw new Error('FZ-5 wymaga pełnej zapłaty równej cenie sprzedaży.')
+  const otrzymano = poprawne.otrzymanoGrosze, roznica = sumaGroszy([cena, -otrzymano])
+  if (roznica !== 0) {
+    if (!poprawne.kupujacy || !poprawne.zobowiazanieId) throw new Error('Gdy wpłata różni się od ceny, wybierz lub dodaj kupującego — powstanie dług lub nadpłata do zwrotu.')
+    if (roznica < 0 && !poprawne.potwierdzonoNadplate) throw new Error('Wpłata przekracza cenę. Potwierdź nadpłatę, jeśli tyle naprawdę wpłynęło.')
+    if (poprawne.terminDlugu && poprawne.terminDlugu < poprawne.dataSprzedazy) throw new Error('Termin zapłaty nie może być wcześniejszy niż data sprzedaży.')
+  }
+  if (poprawne.kupujacy?.nowy && poprawne.kupujacy.rewizja !== 0) throw new Error('Nowy kupujący nie może mieć rewizji.')
   await wTransakcjiFinansowej('edycja', async () => {
     const widok = await pobierzWidokPuli(pulaId)
     const stary = await baza.tabela('sprzedazePul').get(id)
     const ponowienie = stary?.historiaWersji.some((wersja) => wersja.idZapisu === polecenie.idZapisu)
     if (widok.pula.pula?.rodzaj !== 'zakupowa' || !ponowienie && widok.pula.status !== 'aktywna' || widok.ograniczenie) throw new Error(widok.ograniczenie || 'Sprzedaż wymaga aktywnej Puli zakupowej.')
     const teraz = stary?.pozycje[0].createdAt ?? new Date().toISOString()
-    const { platnoscId, otrzymanoGrosze: _otrzymano, ...tresc } = poprawne
+    const { platnoscId, otrzymanoGrosze: _otrzymano, kupujacy, zobowiazanieId: idDlugu, terminDlugu, potwierdzonoNadplate: _potwierdzenie, ...tresc } = poprawne
     const pozycje = poprawne.pozycje.map((pozycja) => ({ ...pozycja, createdAt: teraz, updatedAt: teraz, cenaJednostkowa: cenaJednostkowaZCalkowitej(pozycja.cenaCalkowitaGrosze, pozycja.liczbaSztuk) }))
+    const dlug = roznica !== 0 && idDlugu && kupujacy ? { id: idDlugu, dane: { osobaId: kupujacy.id, kierunek: roznica > 0 ? 'do_mnie' : 'ode_mnie', nazwa: roznica > 0 ? `Zapłata za sprzedaż${poprawne.opis.trim() ? `: ${poprawne.opis.trim()}` : ''}` : `Nadpłata za sprzedaż${poprawne.opis.trim() ? `: ${poprawne.opis.trim()}` : ''}`, kwotaPoczatkowaGrosze: Math.abs(roznica), waluta: widok.pula.waluta, dataPowstania: poprawne.dataSprzedazy, ...(terminDlugu ? { termin: terminDlugu } : {}), opis: '', zrodlo: { rodzaj: 'sprzedaz_puli', id, pulaId }, przypomnienia: domyslnePrzypomnienia(), idOperacjiZrodlowej: polecenie.idZapisu, rolaZapisu: roznica > 0 ? 'naleznosc_sprzedazy' : 'nadplata_poczatkowa' } } : undefined
     await zapiszGrupeFinansowa({
       idZapisu: polecenie.idZapisu, idOperacjiZrodlowej: polecenie.idZapisu,
-      oczekiwaneRewizje: [{ tabela: 'wspolneKasy', id: pulaId, rewizja: rewizjaPuli }, { tabela: 'sprzedazePul', id, rewizja: polecenie.oczekiwanaRewizja }, ...rewizjeZakupow.map((zakup) => ({ tabela: 'zakupyPul' as const, ...zakup })), ...(cena ? [{ tabela: 'operacjeKas' as const, id: platnoscId, rewizja: 0 }] : [])],
-      zapisy: [{ tabela: 'sprzedazePul', id, operacja: 'utworzenie', dane: { ...tresc, pozycje, pulaId, waluta: widok.pula.waluta, korekty: [], idOperacjiZrodlowej: polecenie.idZapisu, rolaZapisu: 'sprzedaz', ...(cena ? { operacjaPierwszejZaplatyId: platnoscId } : {}) } }, ...(cena ? [{ tabela: 'operacjeKas' as const, id: platnoscId, operacja: 'utworzenie' as const, dane: { kasaId: pulaId, typ: 'wplyw', kwotaGrosze: cena, waluta: widok.pula.waluta, dataOperacji: poprawne.dataSprzedazy, opis: poprawne.opis || 'Zapłata za sprzedaż', zrodlo: '', kategoria: '', powiazaniePuli: { wersja: 1, rodzaj: 'zaplataSprzedazy', sprzedazId: id, rolaZapisu: 'pierwsza_zaplata', idOperacjiZrodlowej: polecenie.idZapisu } } }] : [])],
+      oczekiwaneRewizje: [{ tabela: 'wspolneKasy', id: pulaId, rewizja: rewizjaPuli }, { tabela: 'sprzedazePul', id, rewizja: polecenie.oczekiwanaRewizja }, ...rewizjeZakupow.map((zakup) => ({ tabela: 'zakupyPul' as const, ...zakup })), ...(otrzymano ? [{ tabela: 'operacjeKas' as const, id: platnoscId, rewizja: 0 }] : []), ...(kupujacy ? [{ tabela: 'osobyFinansowe' as const, id: kupujacy.id, rewizja: kupujacy.rewizja }] : []), ...(dlug ? [{ tabela: 'zobowiazania' as const, id: dlug.id, rewizja: 0 }] : [])],
+      zapisy: [
+        { tabela: 'sprzedazePul', id, operacja: 'utworzenie', dane: { ...tresc, pozycje, pulaId, waluta: widok.pula.waluta, korekty: [], idOperacjiZrodlowej: polecenie.idZapisu, rolaZapisu: 'sprzedaz', ...(otrzymano ? { operacjaPierwszejZaplatyId: platnoscId } : {}), ...(kupujacy ? { kupujacyId: kupujacy.id } : {}), ...(dlug ? { zobowiazanieId: dlug.id } : {}) } },
+        ...(otrzymano ? [{ tabela: 'operacjeKas' as const, id: platnoscId, operacja: 'utworzenie' as const, dane: { kasaId: pulaId, typ: 'wplyw', kwotaGrosze: otrzymano, waluta: widok.pula.waluta, dataOperacji: poprawne.dataSprzedazy, opis: poprawne.opis || 'Zapłata za sprzedaż', zrodlo: '', kategoria: '', powiazaniePuli: { wersja: 1, rodzaj: 'zaplataSprzedazy', sprzedazId: id, rolaZapisu: 'pierwsza_zaplata', idOperacjiZrodlowej: polecenie.idZapisu, ...(kupujacy ? { osobaId: kupujacy.id } : {}) } } }] : []),
+        ...(kupujacy?.nowy ? [zapisNowejOsoby({ id: kupujacy.id, dane: kupujacy.nowy }, polecenie.idZapisu)] : []),
+        ...(dlug ? [{ tabela: 'zobowiazania' as const, id: dlug.id, operacja: 'utworzenie' as const, dane: dlug.dane }] : []),
+      ],
     })
     const projekcja = obliczProjekcjePuli(await obrazPul(), pulaId, '9999-12-31')
     if (!projekcja.kompletne) throw new Error(projekcja.przyczyna)
@@ -59,7 +77,9 @@ export async function skorygujSprzedazPuli(id: string, korektaId: string, dane: 
     const poprzednia = aktualna.historiaWersji.find((wersja) => wersja.idZapisu === polecenie.idZapisu)
     const sprzedaz = poprzednia?.przed ? { ...aktualna, ...poprzednia.przed } as SprzedazPuli : aktualna
     const widok = await pobierzWidokPuli(sprzedaz.pulaId)
-    if (!poprzednia && widok.pula.status !== 'aktywna' || widok.ograniczenie || sprzedaz.zobowiazanieId) throw new Error('Korekta wymaga aktywnej, kompletnej Puli bez odroczonej płatności.')
+    if (!poprzednia && widok.pula.status !== 'aktywna' || widok.ograniczenie) throw new Error('Korekta wymaga aktywnej, kompletnej Puli.')
+    const dlug = sprzedaz.zobowiazanieId ? wymagajRekordu(await baza.tabela('zobowiazania').get(sprzedaz.zobowiazanieId)) : undefined
+    const kupujacy = sprzedaz.kupujacyId ? wymagajRekordu(await baza.tabela('osobyFinansowe').get(sprzedaz.kupujacyId)) : undefined
     if (sprzedaz.korekty.some((korekta) => !korekta.usunietoAt && korekta.rodzaj === 'anulowanie')) throw new Error('Sprzedaż jest już anulowana.')
     const pozostale = pozostalePozycjeSprzedazy(sprzedaz), wybrana = pozostale.find((pozycja) => pozycja.id === poprawne.pozycjaId)
     if (!wybrana) throw new Error('Wybierz pozycję tej sprzedaży.')
@@ -80,11 +100,13 @@ export async function skorygujSprzedazPuli(id: string, korektaId: string, dane: 
       const zakup = obraz.zakupyPul.find((zakup) => zakup.pulaId === sprzedaz.pulaId && zakup.partie.some((partia) => partia.id === pozycja.partiaId))
       if (!zakup || zakup.usunietoAt || zakup.dataZakupu > poprawne.dataOperacji || !rewizjeZakupow.some((warunek) => warunek.id === zakup.id)) throw new Error('Korekta wymaga zgodnej partii i rewizji jej zakupu.')
     }
-    if (roznica !== poprawne.rozliczonoGrosze) throw new Error('Nierozliczona dopłata lub zwrot wymaga FZ-6. Potwierdź rzeczywistą pełną dopłatę/zwrot.')
+    // Z długiem różnica ceny trafia do długu (korekta kwoty); bez długu musi być rozliczona gotówką od razu.
+    if (dlug ? poprawne.rozliczonoGrosze !== 0 : roznica !== poprawne.rozliczonoGrosze) throw new Error(dlug ? 'Ta sprzedaż ma dług: zmiana ceny koryguje dług, a zwrot pieniędzy zapisz jako operację długu.' : 'Bez długu dopłatę lub zwrot trzeba rozliczyć od razu w pełnej kwocie.')
+    const korektaDlugu = dlug && roznica ? { id: korektaId, kwotaGrosze: roznica * (dlug.kierunek === 'do_mnie' ? 1 : -1) } : undefined
     const teraz = (poprzednia?.po.korekty as SprzedazPuli['korekty'] | undefined)?.find((korekta) => korekta.id === korektaId)?.createdAt ?? new Date().toISOString()
     const korekta = { id: korektaId, createdAt: teraz, updatedAt: teraz, rodzaj: poprawne.rodzaj, dataOperacji: poprawne.dataOperacji, uzasadnienie: poprawne.uzasadnienie, pozycje, powiazaneOperacjeIds: roznica ? [korektaId] : [], idOperacjiZrodlowej: polecenie.idZapisu }
     const po = schematSprzedazyPuli.parse({ ...sprzedaz, korekty: [...sprzedaz.korekty, korekta] })
-    await zapiszGrupeFinansowa({ idZapisu: polecenie.idZapisu, idOperacjiZrodlowej: polecenie.idZapisu, oczekiwaneRewizje: [{ tabela: 'sprzedazePul', id, rewizja: polecenie.oczekiwanaRewizja }, { tabela: 'wspolneKasy', id: sprzedaz.pulaId, rewizja: rewizjaPuli }, ...rewizjeZakupow.map((zakup) => ({ tabela: 'zakupyPul' as const, ...zakup })), ...(roznica ? [{ tabela: 'operacjeKas' as const, id: korektaId, rewizja: 0 }] : [])], zapisy: [{ tabela: 'sprzedazePul', id, operacja: 'aktualizacja', dane: stanFinansowy(po) }, ...(roznica ? [{ tabela: 'operacjeKas' as const, id: korektaId, operacja: 'utworzenie' as const, dane: { kasaId: sprzedaz.pulaId, waluta: sprzedaz.waluta, typ: 'korekta', kwotaGrosze: roznica, dataOperacji: poprawne.dataOperacji, opis: poprawne.uzasadnienie, kategoria: '', zrodlo: '', powiazaniePuli: { wersja: 1, rodzaj: 'korekta', sprzedazId: id, korektaId, idOperacjiZrodlowej: polecenie.idZapisu, rolaZapisu: 'rozliczenie_korekty' } } }] : [])] })
+    await zapiszGrupeFinansowa({ idZapisu: polecenie.idZapisu, idOperacjiZrodlowej: polecenie.idZapisu, oczekiwaneRewizje: [{ tabela: 'sprzedazePul', id, rewizja: polecenie.oczekiwanaRewizja }, { tabela: 'wspolneKasy', id: sprzedaz.pulaId, rewizja: rewizjaPuli }, ...rewizjeZakupow.map((zakup) => ({ tabela: 'zakupyPul' as const, ...zakup })), ...(roznica && !dlug ? [{ tabela: 'operacjeKas' as const, id: korektaId, rewizja: 0 }] : []), ...(dlug ? [{ tabela: 'zobowiazania' as const, id: dlug.id, rewizja: dlug.rewizja }] : []), ...(kupujacy ? [{ tabela: 'osobyFinansowe' as const, id: kupujacy.id, rewizja: kupujacy.rewizja }] : []), ...(korektaDlugu ? [{ tabela: 'operacjeZobowiazan' as const, id: korektaDlugu.id, rewizja: 0 }] : [])], zapisy: [{ tabela: 'sprzedazePul', id, operacja: 'aktualizacja', dane: stanFinansowy(po) }, ...(korektaDlugu && dlug ? [{ tabela: 'operacjeZobowiazan' as const, id: korektaDlugu.id, operacja: 'utworzenie' as const, dane: { zobowiazanieId: dlug.id, rodzaj: 'korekta_kwoty', kwotaGrosze: korektaDlugu.kwotaGrosze, waluta: dlug.waluta, dataOperacji: poprawne.dataOperacji, opis: poprawne.uzasadnienie, pulaId: sprzedaz.pulaId, sprzedazId: id, korektaId, idOperacjiZrodlowej: polecenie.idZapisu, rolaZapisu: 'korekta_sprzedazy' } }] : []), ...(roznica && !dlug ? [{ tabela: 'operacjeKas' as const, id: korektaId, operacja: 'utworzenie' as const, dane: { kasaId: sprzedaz.pulaId, waluta: sprzedaz.waluta, typ: 'korekta', kwotaGrosze: roznica, dataOperacji: poprawne.dataOperacji, opis: poprawne.uzasadnienie, kategoria: '', zrodlo: '', powiazaniePuli: { wersja: 1, rodzaj: 'korekta', sprzedazId: id, korektaId, idOperacjiZrodlowej: polecenie.idZapisu, rolaZapisu: 'rozliczenie_korekty' } } }] : [])] })
     const wynik = obliczProjekcjePuli(await obrazPul(), sprzedaz.pulaId, '9999-12-31')
     if (!wynik.kompletne) throw new Error(wynik.przyczyna)
   })

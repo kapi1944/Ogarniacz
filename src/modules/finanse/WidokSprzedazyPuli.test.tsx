@@ -31,7 +31,7 @@ it('aktualizuje dokładny ułamek, zapisuje 3 sztuki za 10 zł i pokazuje histor
   expect((await pobierzSprzedazePuli(pulaId)).wynik?.zapas.partie[0].liczbaSztuk).toBe(0)
   expect(await screen.findByText('Szczegóły sprzedaży')).toBeInTheDocument()
 })
-it('blokuje ułamkowy grosz w cenie jednostkowej i zachowuje szkic po niepełnej płatności', async () => {
+it('blokuje ułamkowy grosz w cenie jednostkowej, a niepełna płatność tworzy należność od nowego kupującego', async () => {
   await pokaz(); fireEvent.click(screen.getByRole('button', { name: 'Nowa sprzedaż' }))
   fireEvent.change(screen.getByRole('combobox', { name: 'Produkt i partia 1' }), { target: { value: partiaId } })
   wpisz('Liczba sztuk 1', '3')
@@ -40,9 +40,14 @@ it('blokuje ułamkowy grosz w cenie jednostkowej i zachowuje szkic po niepełnej
   expect((screen.getByRole('textbox', { name: /^Cena jednostkowa 1/ }) as HTMLInputElement).checkValidity()).toBe(false)
   wpisz('Cena jednostkowa 1', '3.33'); wpisz('Rzeczywiście otrzymana płatność', '1')
   expect(screen.getByRole('textbox', { name: 'Cena całkowita — wynik' })).toHaveValue('9,99 PLN')
+  expect(screen.getByText(/Do zapłaty pozostaje 8,99 PLN/)).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Kupujący' }), { target: { value: '__nowa__' } })
+  wpisz('Nazwa nowej osoby', 'Jan')
   fireEvent.click(screen.getByRole('button', { name: 'Zapisz sprzedaż' }))
-  await screen.findByText('FZ-5 wymaga pełnej zapłaty równej cenie sprzedaży.')
-  expect(screen.getByRole('dialog')).toBeInTheDocument(); expect(await baza.tabela('sprzedazePul').count()).toBe(0)
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(await baza.tabela('sprzedazePul').count()).toBe(1)
+  expect(await baza.tabela('zobowiazania').toArray()).toMatchObject([{ kierunek: 'do_mnie', kwotaPoczatkowaGrosze: 899 }])
+  expect(await screen.findByRole('link', { name: 'Otwórz dług tej sprzedaży' })).toBeInTheDocument()
 })
 it('Wstecz zamyka formularz sprzedaży bez zapisu', async () => {
   await pokaz(); fireEvent.click(screen.getByRole('button', { name: 'Nowa sprzedaż' }))

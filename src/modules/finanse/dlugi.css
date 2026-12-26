@@ -1,0 +1,49 @@
+/* FZ-6: Długi i należności. Bazuje na układzie Pul (pule.css). */
+.dlugi-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.dlugi-karta { display: grid; gap: 6px; min-width: 0; padding: 14px; background: var(--panel); border: 1px solid var(--obramowanie); border-radius: var(--promien); }
+.dlugi-karta--archiwum { opacity: .75; }
+/* wrap-reverse: przy długim tytule znaczniki przechodzą nad tytuł, nie pod niego. */
+.dlugi-karta__glowa { display: flex; flex-wrap: wrap-reverse; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.dlugi-karta__glowa h3 { margin: 0; font-size: 1rem; min-width: 0; }
+.dlugi-karta__glowa h3 a { display: inline-flex; align-items: center; min-height: 44px; }
+.dlugi-karta__osoba, .dlugi-karta__termin { margin: 0; color: var(--tekst-2); font-size: .85rem; }
+.dlugi-karta__kwota { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 0; }
+.dlugi-karta__kwota strong { font-size: 1.25rem; }
+.dlugi-karta__kwota span { color: var(--tekst-2); font-size: .85rem; }
+.dlugi-karta__postep { display: block; width: 100%; height: 12px; border: 0; border-radius: 999px; overflow: hidden; appearance: none; background: var(--obramowanie); accent-color: var(--akcent); }
+.dlugi-karta__postep::-webkit-progress-bar { background: var(--obramowanie); border-radius: 999px; }
+.dlugi-karta__postep::-webkit-progress-value { background: var(--akcent); border-radius: 999px; }
+.dlugi-karta__postep::-moz-progress-bar { background: var(--akcent); border-radius: 999px; }
+.dlugi-kwota--plus { color: var(--sukces); }
+.dlugi-kwota--minus { color: var(--blad); }
+.dlugi-podpowiedz { margin: 0; color: var(--tekst-2); font-size: .85rem; }
+.dlugi-sumy { display: grid; gap: 6px; }
+.dlugi-sumy .podsumowanie-finansowe { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.dlugi-sumy__waluta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+.dlugi-osoba dd { margin: 0; text-align: right; font-weight: 700; }
+.dlugi-osoba dl { margin: 4px 0; }
+.dlugi-osoba p { margin: 4px 0; }
+.dlugi-przeglad__pasek { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin-bottom: 12px; }
+.dlugi-przeglad__menu { justify-self: end; }
+.dlugi-przeglad__status { justify-self: start; min-width: 0; }
+.dlugi-przeglad__meta { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--obramowanie); color: var(--tekst-2); font-size: .85rem; }
+.dlugi-znaczniki { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.dlugi-przeglad__glowna { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-bottom: 12px; }
+.dlugi-przeglad__glowna span { color: var(--tekst-2); }
+.dlugi-przeglad__glowna strong { font-size: 1.6rem; }
+.dlugi-notatka { white-space: pre-wrap; margin-top: 12px; }
+.dlugi-historia { display: grid; margin: 0; padding: 0; list-style: none; }
+.dlugi-historia li { display: grid; gap: 6px; padding-block: 12px; border-bottom: 1px solid var(--obramowanie); }
+.dlugi-historia li:last-child { border-bottom: 0; }
+.dlugi-historia li p { margin: 0; }
+.dlugi-historia__wiersz { display: flex; justify-content: space-between; gap: 12px; min-width: 0; }
+.dlugi-historia__wiersz > span:first-child { display: grid; min-width: 0; }
+.dlugi-historia__wiersz small { color: var(--tekst-2); }
+.dlugi-historia__kwota { font-weight: 700; white-space: nowrap; }
+.dlugi-historia__cofnieta .dlugi-historia__wiersz { opacity: .6; }
+.dlugi-historia__cofnieta .dlugi-historia__kwota { text-decoration: line-through; }
+.dlugi-historia .przycisk--maly { justify-self: start; min-height: 44px; }
+.dlugi-kierunek { display: grid; grid-template-columns: 1fr 1fr; }
+.dlugi-nowa-osoba { display: grid; gap: 12px; padding: 12px; border: 1px dashed var(--obramowanie); border-radius: var(--promien); }
+.pule-formularz .pole-checkbox { align-items: flex-start; }
+.pule-formularz .pole-checkbox input { width: 18px; min-height: 18px; flex: none; margin-top: 2px; }

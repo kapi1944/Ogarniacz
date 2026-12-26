@@ -31,8 +31,8 @@ export function PustyStan({ tytul, opis, akcja }: { tytul: string; opis: string;
   )
 }
 
-export function Znacznik({ children, wariant = 'neutralny' }: { children: ReactNode; wariant?: 'neutralny' | 'sukces' | 'ostrzezenie' | 'blad' | 'informacja' }) {
-  return <span className={`znacznik znacznik--${wariant}`}>{children}</span>
+export function Znacznik({ children, wariant = 'neutralny', opis }: { children: ReactNode; wariant?: 'neutralny' | 'sukces' | 'ostrzezenie' | 'blad' | 'informacja'; /** Pełna treść skróconej etykiety (podpowiedź i czytnik ekranu). */ opis?: string }) {
+  return <span className={`znacznik znacznik--${wariant}`} {...(opis ? { title: opis, 'aria-label': opis } : {})}>{children}</span>
 }
 
 export function Modal({ tytul, opis, children, zamknij, szeroki = false }: { tytul: string; opis?: string; children: ReactNode; zamknij: () => void; szeroki?: boolean }) {

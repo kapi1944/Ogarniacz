@@ -434,3 +434,33 @@ Każdy kolejny etap zaczyna od aktualnego `origin/main`, statusu i CI, stosuje A
 **FZ-10:** „Po FZ-9 zrealizuj raporty §10 i odbiór §15. Rozdziel gotówkę, przychód należny, koszty, zapas, umorzenia i rentowność; blokuj wynik przy niekompletności. Uruchom pełną bramkę i opisz testy platform oraz brakujące próby urządzeń. Nie publikuj wydania i nie aktualizuj Raspberry Pi.”
 
 Ocena FZ-1: **gotowy do zatwierdzenia**. Zatwierdzenie kontraktu i polecenie implementacji FZ-2 są osobnymi krokami.
+
+## 19. Decyzje Właściciela (21.12.2026) i stan FZ-6
+
+Decyzje z ankiety „Finanse Ogarniacza — decyzje”. Tam, gdzie różnią się od wcześniejszych sekcji, obowiązują te poniżej.
+
+| Temat | Decyzja |
+| --- | --- |
+| Kolejność | Etapy FZ-6 → FZ-10 zgodnie z kontraktem, każdy jako osobny PR. |
+| Urządzenia | Dane Pul i długów wpisywane na kilku urządzeniach — FZ-7 pozostaje wymagany. |
+| Nazwa i miejsce | „Długi i należności”, trasa `/finanse/dlugi` i `/finanse/dlugi/:id` (zamiast `/finanse/zobowiazania` z §12.1), kafelek w Przeglądzie Finansów obok Pul i Rozliczeń. W kodzie i danych zostaje nazwa „zobowiązania”. |
+| Osoby | Osobne osoby finansowe z opcjonalnym powiązaniem z Kontaktem; identyczne nazwy się nie scalają (wyróżnik). |
+| Sprzedaż odroczona | Kupujący wybierany albo dodawany w oknie sprzedaży; osoba powstaje w tej samej atomowej grupie. |
+| Przypomnienia (FZ-9) | Domyślne z §11.2: 3 dni przed terminem, w dniu terminu, co 7 dni po; bez terminu — sobota 10:00. |
+| Echo (FZ-9) | **Odstępstwo od §11.3:** odczyt oraz zapis spłat wyłącznie po jawnym potwierdzeniu przez Właściciela. |
+| Dokumenty (FZ-8) | Zdjęcie lub plik, bez OCR. |
+| Raporty (FZ-10) | Raport w aplikacji, eksport CSV oraz PDF do druku z pełną obsługą polskich znaków. |
+| Kalendarz Finansów | Piąte źródło „Długi i należności” z własnym kolorem: powstanie ręcznego długu, termin otwartej reszty, spłaty, zwroty nadpłat i umorzenia. |
+| F7.5–F7.6 | Bez osobnych ekranów starych wspólnych kas i kaucji; zastępuje je Pula finansowa z celem. |
+| Waluty | Bez przeliczania kursów — sumy osobno w każdej walucie. |
+| Wdrożenie FZ-7 na Raspberry Pi | Otwarte — do decyzji przed FZ-7. |
+
+### Stan FZ-6
+
+Zrealizowano: `ZobowiazaniaService` (osoby, długi obu kierunków, spłata, zwrot nadpłaty, umorzenie, korekta kwoty, storno, edycja i archiwum), sprzedaż z niedopłatą (`naleznosc_sprzedazy`) lub nadpłatą (`nadplata_poczatkowa`, z potwierdzeniem) w jednej atomowej grupie z pierwszą wpłatą tylko dla kwoty > 0, korekta ceny sprzedaży z długiem jako `korekta_kwoty` (`korekta_sprzedazy`), ekrany `/finanse/dlugi` i szczegóły, pole Kupujący w sprzedaży oraz źródło kalendarza. Spłaty długów ze sprzedaży są jedynym faktem gotówki Puli (bez kopii w `operacjeKas`).
+
+Ograniczenia FZ-6:
+
+- Korekta ceny w pełni opłaconej sprzedaży **bez** długu nadal wymaga natychmiastowego rozliczenia gotówką. Utworzenie długu z takiej korekty (§9.3) wymaga zmiany walidatora obrazu (rozliczenia gotówkowe a kwota długu) i `kupujacyId`, który jest niezmienny — przeniesione do osobnej decyzji.
+- Ręczna `korekta_kwoty` i storno korekty sprzedaży są zablokowane dla długu ze sprzedaży; jego kwotę zmienia wyłącznie korekta sprzedaży w Puli.
+- Przypomnienia są tylko zapisanymi regułami — wysyłka i Harmonogram w FZ-9. Dane FZ pozostają lokalne do FZ-7.
