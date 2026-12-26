@@ -394,6 +394,11 @@ jobs:
   kanal:
     name: Zatwierdź rpi-stable po wydaniu (osobna operacja)
     needs: [przygotowanie, publikacja]
+    # Opcjonalna kontrola podpisu Windows może zostać pominięta; publikacja nadal musi się powieść.
+    if: >-
+      ${{ !cancelled() && !failure() && !inputs.verify_only && !inputs.kandydat_windows &&
+      needs.przygotowanie.result == 'success' && needs.przygotowanie.outputs.aktywne == 'true' &&
+      needs.publikacja.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       STAN_WYDANIA: ${{ needs.przygotowanie.outputs.stan }}

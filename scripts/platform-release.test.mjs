@@ -335,3 +335,14 @@ test('workflow łączy wszystkie platformy przed publikacją i osobno zatwierdza
   assert.match(wznowienie, /-f resume_version=/)
   assert.doesNotMatch(wznowienie, /android-release-publikacja.mjs/)
 })
+
+test('kanał Raspberry ma jawną bramkę po publikacji mimo pominiętego opcjonalnego podpisu', () => {
+  const workflow = readFileSync('.github/workflows/android-release.yml', 'utf8')
+  const kanal = workflow.match(/^  kanal:\r?\n([\s\S]*?)(?=^  \w+:|$(?![\s\S]))/m)?.[1] ?? ''
+  const warunek = kanal.match(/    if: >-\r?\n([\s\S]*?)(?=^    \w)/m)?.[1].trim().replace(/\s+/g, ' ')
+  // Jawna funkcja statusu znosi domyślne success(), ale nie znosi bramek publikacji.
+  assert.equal(warunek, "${{ !cancelled() && !failure() && !inputs.verify_only && !inputs.kandydat_windows && needs.przygotowanie.result == 'success' && needs.przygotowanie.outputs.aktywne == 'true' && needs.publikacja.result == 'success' }}")
+  assert.match(kanal, /needs: \[przygotowanie, publikacja\]/)
+  assert.match(kanal, /ref: \$\{\{ needs\.przygotowanie\.outputs\.sha \}\}/)
+  assert.match(kanal, /node scripts\/platform-release\.mjs kanal/)
+})
