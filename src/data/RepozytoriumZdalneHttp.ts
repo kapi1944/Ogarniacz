@@ -8,7 +8,12 @@ import { pobierzAktywnyProfil, pobierzSygnalProfilu, czyProfileUruchomione } fro
 import { czyDostepFinansowWspolnych, sprawdzDostepFinansowWspolnych } from '../services/UprawnieniaService'
 import { BladDanychFinansowych, czyTabelaFinansowa, TABELE_FINANSOW_WSPOLNYCH, walidujObrazFinansowy } from '../../server/wspolne/SynchronizacjaFinansow.ts'
 
+import { BladObrazuFz, MOZLIWOSCI_FZ, LIMIT_FZ, grupyFz, licznikiFz, zgodneFz, kluczFz, potwierdzenieFz, walidujTransportFz } from '../../server/wspolne/SynchronizacjaFz.ts'
+import { czyRekordFz } from '../../server/wspolne/WalidacjaPulZobowiazan.ts'
+
 interface OdpowiedzZmian {
+  finansePuleZobowiazania?: unknown
+  obrazFz?: { idObrazu: string; liczniki: unknown; grupyOperacji: unknown; zmiany: ZmianaSynchronizacji[] }
   zmiany: ZmianaSynchronizacji[]
   synchronizowanoDo?: string
   obslugiwaneTabeleFinansowe?: string[]
@@ -50,6 +55,9 @@ function polaczAdres(baza: string, sciezka: string): string {
 export class RepozytoriumZdalneHttp implements RepozytoriumZdalne {
   readonly trwale = true
   private kursor?: string
+  private obrazFz?: ZmianaSynchronizacji[]
+
+  pobierzObrazFz() { return this.obrazFz }
   private tabeleFinansowe: readonly string[] = []
   private readonly profil = pobierzAktywnyProfil()
   private readonly sygnal = pobierzSygnalProfilu()
@@ -67,8 +75,9 @@ export class RepozytoriumZdalneHttp implements RepozytoriumZdalne {
 
   async pobierzZmiany(od: string): Promise<ZmianaSynchronizacji[]> {
     await this.zapewnijSesje()
+    this.obrazFz = undefined
     const odpowiedz = await this.wykonajZadanie(() => CapacitorHttp.get({
-      url: polaczAdres(this.adresApi, `/api/sync/changes?od=${encodeURIComponent(od)}${czyDostepFinansowWspolnych('odczyt') ? '&finanseWspolne=1' : ''}`),
+      url: polaczAdres(this.adresApi, `/api/sync/changes?od=${encodeURIComponent(od)}${czyDostepFinansowWspolnych('odczyt') ? '&finanseWspolne=1&finansePuleZobowiazania=1' : ''}`),
       headers: this.naglowki(false),
       connectTimeout: 15_000,
       readTimeout: 15_000,
@@ -82,6 +91,20 @@ export class RepozytoriumZdalneHttp implements RepozytoriumZdalne {
     if (finansowe.length && !this.tabeleFinansowe.length) throw new BladDanychFinansowych('Serwer nie potwierdził obsługi wspólnych finansów.')
     try { walidujObrazFinansowy(finansowe) }
     catch { throw new BladDanychFinansowych('Niepoprawne lub niepełne dane wspólnych finansów.') }
+    const obraz = dane.obrazFz
+    if (dane.zmiany.some((z) => czyRekordFz(z.tabela, z.rekord))) throw new BladObrazuFz('Dane FZ poza pełnym obrazem.')
+    if (obraz !== undefined || dane.finansePuleZobowiazania !== undefined) {
+      sprawdzDostepFinansowWspolnych('odczyt')
+      try {
+        if (!this.tabeleFinansowe.length || !zgodneFz(dane.finansePuleZobowiazania, MOZLIWOSCI_FZ)
+          || !obraz || typeof obraz.idObrazu !== 'string' || !obraz.idObrazu.trim() || !Array.isArray(obraz.zmiany)
+          || !zgodneFz(obraz.liczniki, licznikiFz(obraz.zmiany)) || !zgodneFz(obraz.grupyOperacji, grupyFz(obraz.zmiany))) throw new Error()
+        const zwykle = new Set(dane.zmiany.map(kluczFz))
+        if (obraz.zmiany.some((z) => zwykle.has(kluczFz(z)))) throw new Error()
+        walidujTransportFz(obraz.zmiany)
+        this.obrazFz = odtworzWartoscZTransportu(obraz.zmiany) as ZmianaSynchronizacji[]
+      } catch { throw new BladObrazuFz('Niepełny lub niezgodny obraz Pul i zobowiązań.') }
+    }
     this.kursor = dane.synchronizowanoDo
     return odtworzWartoscZTransportu(dane.zmiany) as ZmianaSynchronizacji[]
   }
@@ -93,15 +116,28 @@ export class RepozytoriumZdalneHttp implements RepozytoriumZdalne {
   pobierzObslugiwaneTabeleFinansowe(): readonly string[] { return this.tabeleFinansowe }
 
   async wyslijZmiany(zmiany: ZmianaSynchronizacji[], od = '1970-01-01T00:00:00.000Z'): Promise<WynikWysylaniaZmian> {
+    if (zmiany.some((z) => czyRekordFz(z.tabela, z.rekord))) throw new Error('Dane FZ wymagają potwierdzenia grupy.')
+    return this.wyslijPaczke(zmiany, od, false)
+  }
+
+  async wyslijFz(zmiany: ZmianaSynchronizacji[], od: string): Promise<void> {
+    if (!this.obrazFz) throw new Error('Serwer nie potwierdził obsługi FZ.')
+    sprawdzDostepFinansowWspolnych('edycja')
+    await this.wyslijPaczke(zmiany, od, true)
+  }
+
+  private async wyslijPaczke(zmiany: ZmianaSynchronizacji[], od: string, fz: boolean): Promise<WynikWysylaniaZmian> {
     await this.zapewnijSesje()
     if (zmiany.some((zmiana) => czyTabelaFinansowa(zmiana.tabela))) {
       sprawdzDostepFinansowWspolnych('edycja')
       if (!TABELE_FINANSOW_WSPOLNYCH.every((tabela) => this.tabeleFinansowe.includes(tabela))) throw new Error('Backend nie obsługuje wspólnych finansów. Zmiany pozostają lokalne.')
     }
     // `obslugujeOdrzucone` pozwala serwerowi zapisać poprawne zmiany i zwrócić listę odrzuconych zamiast 400 dla całej paczki.
-    const dane = await przygotujWartoscDoTransportu({ od, installationId: this.installationId(), obslugujeOdrzucone: true, zmiany })
+    const opcje = fz ? { finansePuleZobowiazania: MOZLIWOSCI_FZ, grupyOperacji: grupyFz(zmiany) } : { obslugujeOdrzucone: true }
+    const dane = await przygotujWartoscDoTransportu({ od, installationId: this.installationId(), ...opcje, zmiany })
+    if (fz && new TextEncoder().encode(JSON.stringify(dane)).length > LIMIT_FZ) throw new BladObrazuFz('Operacja FZ przekracza 20 MiB. Zachowano kolejkę.')
     const wyslij = () => this.wykonajZadanie(async () => {
-      if (zmiany.some((zmiana) => czyTabelaFinansowa(zmiana.tabela))) sprawdzDostepFinansowWspolnych('edycja')
+      if (fz || zmiany.some((zmiana) => czyTabelaFinansowa(zmiana.tabela))) sprawdzDostepFinansowWspolnych('edycja')
       return CapacitorHttp.post({
         url: polaczAdres(this.adresApi, '/api/sync/changes'),
         headers: { ...this.naglowki(true), 'content-type': 'application/json' },
@@ -116,7 +152,11 @@ export class RepozytoriumZdalneHttp implements RepozytoriumZdalne {
       await this.odswiezSesjePoBledzieCsrf()
       odpowiedz = await wyslij()
     }
-    const potwierdzenie = await this.odczytajOdpowiedz(odpowiedz) as { pominiete?: { tabela: string }[]; odrzucone?: unknown }
+    const potwierdzenie = await this.odczytajOdpowiedz(odpowiedz) as { pominiete?: { tabela: string }[]; odrzucone?: unknown; potwierdzenieFz?: unknown }
+    if (fz) {
+      if (potwierdzenie.pominiete?.length || potwierdzenie.odrzucone !== undefined || !zgodneFz(potwierdzenie.potwierdzenieFz, potwierdzenieFz(zmiany))) throw new BladObrazuFz('Brak potwierdzenia całej operacji FZ.')
+      return {}
+    }
     if (potwierdzenie.pominiete?.some((zmiana) => czyTabelaFinansowa(zmiana.tabela))) throw new Error('Serwer pominął dane finansowe; zachowano kolejkę.')
     if (potwierdzenie.odrzucone === undefined) return {}
     if (!Array.isArray(potwierdzenie.odrzucone)) throw new BladSynchronizacjiHttp('blad_synchronizacji', 'Serwer zwrócił niepoprawną listę odrzuconych zmian.', { status: odpowiedz.status })
@@ -180,6 +220,7 @@ export class RepozytoriumZdalneHttp implements RepozytoriumZdalne {
 
   private async odczytajOdpowiedz(odpowiedz: HttpResponse): Promise<unknown> {
     const dane = odpowiedz.data && typeof odpowiedz.data === 'object' ? odpowiedz.data as { error?: string; kod?: unknown; tabela?: unknown; rekordId?: unknown } : {}
+    if (odpowiedz.status === 422 && dane.kod === 'niekompletne_fz') throw new BladObrazuFz(dane.error)
     if (odpowiedz.status === 409) throw new BladKonfliktuSynchronizacji(dane.error)
     if (odpowiedz.status === 401) {
       if (czyProfileUruchomione() && this.profil) window.dispatchEvent(new Event('ogarniacz:sesja-wygasla'))

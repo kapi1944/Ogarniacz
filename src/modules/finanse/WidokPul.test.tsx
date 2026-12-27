@@ -27,7 +27,7 @@ async function zapiszOperacje(typ: 'wpłatę' | 'wydatek', kwota: string, opis: 
   wpisz('Kwota', kwota); wpisz(typ === 'wpłatę' ? 'Opis wpłaty' : 'Nazwa lub opis wydatku', opis)
   fireEvent.click(screen.getByRole('button', { name: 'Zapisz operację' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  await screen.findByRole('button', { name: `Popraw operację: ${opis}` })
+  await screen.findByRole('button', { name: `Edytuj datę i dane operacji: ${opis}` })
 }
 beforeEach(async () => {
   localStorage.clear(); ustawBiezacyDostep(() => true)
@@ -41,14 +41,51 @@ it('tworzy pierwszą Pulę offline z PLN i celem, bez uczestników', async () =>
   pokaz('/finanse/pule')
   fireEvent.click(await screen.findByRole('button', { name: 'Utwórz pierwszą Pulę' }))
   expect(screen.getByLabelText('Waluta')).toHaveValue('PLN')
-  wpisz('Nazwa Puli', 'Wakacje'); wpisz('Opis', 'Latem'); wpisz('Cel finansowy', '1000,00')
+  wpisz('Nazwa Puli', 'Wakacje'); wpisz('Opis', 'Latem'); wpisz('Data utworzenia', '29.02.2024'); wpisz('Cel finansowy', '1000,00')
   fireEvent.click(screen.getByRole('button', { name: 'Zapisz Pulę' }))
   await screen.findByRole('heading', { name: 'Wakacje' })
   expect(screen.getByText(/Brak połączenia/)).toBeInTheDocument()
   expect(screen.getByText('Pula została utworzona lokalnie.')).toBeInTheDocument()
   const pula = (await kasy.listaPodsumowanPul())[0]
-  expect(pula.pula).toMatchObject({ waluta: 'PLN', pula: { celGrosze: 100000 } })
+  expect(pula.pula).toMatchObject({ waluta: 'PLN', pula: { celGrosze: 100000, dataUtworzenia: '2024-02-29' } })
   expect(pula.pula).not.toHaveProperty('uczestnicy')
+})
+
+it('uzupełnia datę starszej Puli i pozwala zmieniać daty bez zmiany salda', async () => {
+  await utworz(); pokaz(); await screen.findByRole('heading', { name: 'Wakacje' })
+  const { createdAt } = (await kasy.pobierzWidokPuli(pulaId)).pula
+  fireEvent.click(screen.getByRole('button', { name: 'Edytuj Pulę' }))
+  expect(screen.getByLabelText(/^Data utworzenia/)).toHaveValue(new Date(createdAt).toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit', year: 'numeric' }))
+  wpisz('Data utworzenia', '01.02.2024')
+  fireEvent.click(screen.getByRole('button', { name: 'Zapisz Pulę' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect((await kasy.pobierzWidokPuli(pulaId)).pula).toMatchObject({ createdAt, pula: { dataUtworzenia: '2024-02-01' } })
+  await zapiszOperacje('wpłatę', '100', 'Premia')
+  await zapiszOperacje('wydatek', '30', 'Bilet')
+  for (const [opis, etykieta, dzien] of [['Premia', 'Data wpłaty', '02'], ['Bilet', 'Data wydatku', '03']]) {
+    fireEvent.click(screen.getByRole('button', { name: 'Edytuj datę i dane operacji: ' + opis }))
+    wpisz(etykieta, '01.02.2024')
+    fireEvent.click(screen.getByRole('button', { name: 'Kalendarz: ' + etykieta }))
+    fireEvent.click(screen.getByRole('button', { name: dzien + '.02.2024' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz operację' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+  const widok = await kasy.pobierzWidokPuli(pulaId)
+  expect(widok.operacje.map(({ dataOperacji }) => dataOperacji)).toEqual(['2024-02-03', '2024-02-02'])
+  expect(widok.podsumowanie?.saldoGrosze).toBe(7000)
+})
+
+it('na liście pokazuje saldo i postęp celu, a po otwarciu także wpłaty i wydatki', async () => {
+  await utworz('Wakacje', 46000)
+  pokaz('/finanse/pule')
+  const link = await screen.findByRole('link', { name: 'Wakacje' })
+  expect(screen.getByText('0,00 PLN')).toBeInTheDocument()
+  expect(screen.getByText('Cel 460,00 PLN')).toBeInTheDocument()
+  expect(screen.getByRole('progressbar', { name: 'Postęp zbiórki' })).toHaveAttribute('value', '0')
+  expect(screen.queryByText('Zebrano — wpłaty')).not.toBeInTheDocument()
+  fireEvent.click(link)
+  await screen.findByText('Zebrano — wpłaty')
+  expect(screen.getByText('Wydatki')).toBeInTheDocument()
 })
 
 it('pokazuje zebrane 500, saldo 300 i 50% celu oraz ostrzega przed ujemnym saldem', async () => {
@@ -89,9 +126,9 @@ it('zachowuje szkic i ID po błędzie zapisu oraz blokuje podwójne kliknięcie'
 it('poprawia, usuwa i przywraca operację; pokazuje historię oraz blokadę waluty', async () => {
   await utworz(); pokaz(); await screen.findByRole('heading', { name: 'Wakacje' })
   await zapiszOperacje('wpłatę', '100', 'Pierwsza')
-  fireEvent.click(screen.getByRole('button', { name: 'Popraw operację: Pierwsza' })); wpisz('Kwota', '150'); wpisz('Opis wpłaty', 'Poprawiona')
+  fireEvent.click(screen.getByRole('button', { name: 'Edytuj datę i dane operacji: Pierwsza' })); wpisz('Kwota', '150'); wpisz('Opis wpłaty', 'Poprawiona')
   fireEvent.click(screen.getByRole('button', { name: 'Zapisz operację' })); await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  await screen.findByRole('button', { name: 'Popraw operację: Poprawiona' });
+  await screen.findByRole('button', { name: 'Edytuj datę i dane operacji: Poprawiona' });
   fireEvent.click(screen.getByRole('button', { name: 'Usuń błędną operację' })); fireEvent.click(screen.getByRole('button', { name: 'Potwierdz' }))
   await screen.findByRole('button', { name: 'Przywróć operację' })
   expect(screen.getByRole('heading', { name: 'Wpłata — wpływ · Usunięta' })).toBeInTheDocument()
@@ -126,7 +163,7 @@ it('archiwizuje po potwierdzeniu, filtruje archiwum, przywraca i wyszukuje', asy
 it('obsługuje bezpośredni URL, Wstecz panel → modal → szczegóły → lista → Finanse', async () => {
   await utworz(); pokaz(); await screen.findByRole('heading', { name: 'Wakacje' })
   fireEvent.click(screen.getByRole('button', { name: 'Zarejestruj wpłatę' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Kalendarz: Data operacji' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Kalendarz: Data wpłaty' }))
   act(() => { expect(obsluzWstecz()).toBe(true) })
   expect(screen.getByRole('dialog', { name: 'Zarejestruj wpłatę' })).toBeInTheDocument()
   act(() => { obsluzWstecz() }); expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

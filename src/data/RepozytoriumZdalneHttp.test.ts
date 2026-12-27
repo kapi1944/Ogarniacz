@@ -135,7 +135,7 @@ describe('RepozytoriumZdalneHttp przez sesję', () => {
     await expect(repo.pobierzZmiany('1970-01-01')).resolves.toEqual([])
 
     expect(CapacitorHttp.get).toHaveBeenCalledWith(expect.objectContaining({
-      url: 'https://raspberrypi.tailb0bcf2.ts.net/api/sync/changes?od=1970-01-01&finanseWspolne=1',
+      url: 'https://raspberrypi.tailb0bcf2.ts.net/api/sync/changes?od=1970-01-01&finanseWspolne=1&finansePuleZobowiazania=1',
       connectTimeout: 15000,
       readTimeout: 15000,
       webFetchExtra: { credentials: 'include' },

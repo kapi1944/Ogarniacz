@@ -118,7 +118,7 @@ export async function zapiszGrupeFinansowa(polecenie: PolecenieGrupyFinansowej):
   await wTransakcjiFinansowej('edycja', async () => {
     const stan = await baza.tabela('stanSynchronizacji').get('glowny')
     if (stan?.stan === 'synchronizacja') throw new Error('Zapis FZ wymaga zakończenia bieżącej synchronizacji, aby nie wysłać starszej wersji aktywowanej Puli.')
-    if (stan?.finanseWspolneNiekompletne || (await baza.tabela('konfliktySynchronizacji').toArray()).some((konflikt) => (TABELE_OBRAZU_FZ as readonly string[]).includes(konflikt.tabela))) throw new Error('Niekompletne lub skonfliktowane finanse blokują zapis FZ.')
+    if (stan?.niekompletneFz || stan?.finanseWspolneNiekompletne || (await baza.tabela('konfliktySynchronizacji').toArray()).some((konflikt) => (TABELE_OBRAZU_FZ as readonly string[]).includes(konflikt.tabela))) throw new Error('Niekompletne lub skonfliktowane finanse blokują zapis FZ.')
     const obraz = Object.fromEntries(await Promise.all(TABELE_OBRAZU_FZ.map(async (tabela) => [tabela, await baza.tabela(tabela).toArray()]))) as unknown as ObrazFz
     const wykonane = TABELE_OBRAZU_FZ.flatMap((tabela) => obraz[tabela].flatMap((rekord) => (rekord.historiaWersji ?? []).filter((wersja) => wersja.idZapisu === kopia.idZapisu).map((wersja) => ({ tabela, id: rekord.id, wersja }))))
     if (wykonane.length) {

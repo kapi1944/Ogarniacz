@@ -4,6 +4,7 @@ import { schematOsobyFinansowej, schematZobowiazania, type OperacjaZobowiazania,
 import { stanFinansowy, walidujObrazFz } from '../../server/wspolne/WalidacjaPulZobowiazan.ts'
 import { aktywneOperacjeZobowiazania, obliczZobowiazanie, sumaGroszy } from '../../server/wspolne/ObliczeniaPul.ts'
 import { dzisiajIso } from '../domain/fabryki'
+import { sprawdzKompletnoscFz } from './SynchronizacjaFz'
 import { sprawdzKompletnoscFinansow } from './SyncEngine'
 import { obrazPul } from './WspolneKasyService'
 import { wymagajRekordu, wTransakcjiFinansowej, zapiszGrupeFinansowa, type PolecenieGrupyFinansowej, type PolecenieZapisuFinansowego } from './ZapisFinansowWspolnych'
@@ -183,7 +184,7 @@ export interface SumaWaluty { waluta: string; doOtrzymaniaGrosze: number; doOdda
 export async function pobierzDlugi(dzisiaj = dzisiajIso()) {
   return wTransakcjiFinansowej('odczyt', async () => {
     let ograniczenie = ''
-    try { await sprawdzKompletnoscFinansow() } catch (blad) { ograniczenie = (blad as Error).message }
+    try { await sprawdzKompletnoscFinansow(); await sprawdzKompletnoscFz() } catch (blad) { ograniczenie = (blad as Error).message }
     const obraz = await obrazPul()
     try { walidujObrazFz(obraz) } catch (blad) { ograniczenie ||= (blad as Error).message }
     const osoby = obraz.osobyFinansowe.filter((osoba) => !osoba.usunietoAt).sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl') || a.id.localeCompare(b.id))

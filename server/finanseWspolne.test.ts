@@ -27,7 +27,8 @@ function zmiana<K extends TabelaFinansowa>(tabela: K, rekord: MapaTabel[K], inst
   return { zmianaId: randomUUID(), tabela, rekord, installationId: instalacja, ...(bazowyUpdatedAt ? { bazowyUpdatedAt } : {}) }
 }
 type Zmiana = ReturnType<typeof zmiana>
-async function zSerwerem(wykonaj: (baza: DatabaseSync, zapytaj: (konto: string, zmiany?: Zmiana[], instalacja?: string, query?: string) => Promise<Response>) => Promise<void>) {
+type ZmianaHttp = { tabela: string; rekord: { id: string; createdAt: string; updatedAt: string }; installationId: string }
+async function zSerwerem(wykonaj: (baza: DatabaseSync, zapytaj: (konto: string, zmiany?: ZmianaHttp[], instalacja?: string, query?: string) => Promise<Response>) => Promise<void>) {
   const baza = new DatabaseSync(':memory:')
   uruchomMigracje(baza)
   const hash = (wartosc: string) => createHash('sha256').update(wartosc).digest('hex')
@@ -41,7 +42,7 @@ async function zSerwerem(wykonaj: (baza: DatabaseSync, zapytaj: (konto: string, 
   await new Promise<void>((gotowe) => serwer.listen(0, '127.0.0.1', gotowe))
   const adres = serwer.address()
   assert.ok(adres && typeof adres === 'object')
-  const zapytaj = (konto: string, zmiany?: Zmiana[], instalacja = 'instalacja-A', query = '&finanseWspolne=1') => fetch(`http://127.0.0.1:${adres.port}/api/sync/changes${zmiany ? '' : '?od=' + POCZATEK + query}`, {
+  const zapytaj = (konto: string, zmiany?: ZmianaHttp[], instalacja = 'instalacja-A', query = '&finanseWspolne=1') => fetch(`http://127.0.0.1:${adres.port}/api/sync/changes${zmiany ? '' : '?od=' + POCZATEK + query}`, {
     method: zmiany ? 'POST' : 'GET', headers: { cookie: `ogarniacz_sesja=${konto}`, 'x-ogarniacz-csrf': 'csrf-' + konto, 'x-ogarniacz-installation-id': instalacja, 'content-type': 'application/json' },
     ...(zmiany ? { body: JSON.stringify({ od: POCZATEK, installationId: instalacja, zmiany }) } : {}),
   })
@@ -142,4 +143,52 @@ test('F7.4 HTTP: niepełna paczka i błędne kwoty, waluty, podział, zwrot i hi
     assert.equal(baza.prepare('SELECT COUNT(*) AS ile FROM rekordy_synchronizacji').get()!.ile, 0)
     assert.equal(baza.prepare('SELECT COUNT(*) AS ile FROM przetworzone_zmiany_synchronizacji').get()!.ile, 0)
   }
+}))
+
+test('FZ-7: starszy klient nie odczytuje ani nie zmienia Pul i zachowuje konfigurację FZ', async () => zSerwerem(async (baza, zapytaj) => {
+  const instalacja = 'stary-klient'
+  const metadane = { createdAt: TERAZ, updatedAt: TERAZ }
+  const finanseFz = { konfiguracja: 'syntetyczna' }
+  const ustawienia = { id: 'glowne', ...metadane, motyw: 'ciemny', finanseFz }
+  const chronione = [
+    { tabela: 'wspolneKasy', rekord: { ...kasa, pula: { rodzaj: 'zakupowa' } } },
+    // Ta operacja powstała przed aktywacją kasy i nie ma znacznika Puli.
+    { tabela: 'operacjeKas', rekord: operacja },
+    { tabela: 'zakupyPul', rekord: { id: 'zakup', ...metadane } },
+    { tabela: 'dokumenty', rekord: { id: 'dokument', ...metadane, finansowe: { chroniony: true } } },
+    { tabela: 'przypomnienia', rekord: { id: 'fz:przypomnienie', ...metadane } },
+  ]
+  const wstaw = baza.prepare(`
+    INSERT INTO rekordy_synchronizacji (uzytkownik_id, tabela, rekord_id, dane_json, created_at, updated_at)
+    VALUES ('A', ?, ?, ?, ?, ?)
+  `)
+  for (const { tabela, rekord } of [...chronione, { tabela: 'ustawienia', rekord: ustawienia }]) {
+    wstaw.run(tabela, rekord.id, JSON.stringify(rekord), TERAZ, TERAZ)
+  }
+
+  for (const zapytanie of ['', '&finanseWspolne=1']) {
+    const odpowiedz = await zapytaj('A', undefined, instalacja, zapytanie)
+    assert.equal(odpowiedz.status, 200)
+    const dane = await odpowiedz.json()
+    assert.equal(dane.liczbaRekordowFinansowych, 0)
+    assert.deepEqual(dane.zmiany.map((zmiana: { rekord: unknown }) => zmiana.rekord), [
+      { id: 'glowne', ...metadane, motyw: 'ciemny' },
+    ])
+  }
+
+  const zapis = <Rekord extends ZmianaHttp['rekord']>(tabela: string, rekord: Rekord) =>
+    ({ tabela, rekord, installationId: instalacja, zmianaId: randomUUID(), bazowyUpdatedAt: TERAZ })
+  const noweUstawienia = { ...metadane, id: 'glowne', motyw: 'systemowy', updatedAt: '2026-10-29T13:00:00.000Z' }
+  for (const { tabela, rekord } of chronione) {
+    const starszyZapis = { id: rekord.id, ...metadane, usunietoAt: TERAZ }
+    assert.equal((await zapytaj('A', [zapis('ustawienia', noweUstawienia), zapis(tabela, starszyZapis)], instalacja)).status, 400)
+  }
+  assert.equal((await zapytaj('A', [zapis('ustawienia', { ...noweUstawienia, finanseFz: null })], instalacja)).status, 400)
+  const odczytaj = baza.prepare("SELECT dane_json FROM rekordy_synchronizacji WHERE uzytkownik_id = 'A' AND tabela = ? AND rekord_id = ?")
+  for (const { tabela, rekord } of chronione) {
+    assert.deepEqual(JSON.parse(String(odczytaj.get(tabela, rekord.id)?.dane_json)), rekord)
+  }
+  assert.deepEqual(JSON.parse(String(odczytaj.get('ustawienia', ustawienia.id)?.dane_json)), ustawienia)
+  assert.equal((await zapytaj('A', [zapis('ustawienia', noweUstawienia)], instalacja)).status, 200)
+  assert.deepEqual(JSON.parse(String(odczytaj.get('ustawienia', ustawienia.id)?.dane_json)), { ...noweUstawienia, finanseFz })
 }))

@@ -177,7 +177,7 @@ export function KartaKonfliktuSynchronizacji({ konflikt, rozstrzygnij }: Konflik
   const [wybranePola, ustawWybranePola] = useState<Record<string, WyborWartosciKonfliktu>>({})
   const [rozstrzyganie, ustawRozstrzyganie] = useState(false)
   const [bladRozstrzygania, ustawBladRozstrzygania] = useState('')
-  const moznaPolaczycRecznie = !czyTabelaFinansowWspolnych(konflikt.tabela) && !konflikt.lokalny.usunietoAt
+  const moznaPolaczycRecznie = !konflikt.grupaFz && !czyTabelaFinansowWspolnych(konflikt.tabela) && !konflikt.lokalny.usunietoAt
     && !konflikt.zdalny.usunietoAt
     && prezentacja.roznice.length > 0
     && prezentacja.roznice.every(({ moznaPolaczyc }) => moznaPolaczyc)
@@ -221,6 +221,7 @@ export function KartaKonfliktuSynchronizacji({ konflikt, rozstrzygnij }: Konflik
       <div><strong>Wersja z tego urządzenia</strong><time dateTime={konflikt.lokalny.updatedAt}>{prezentacja.czasLokalny}</time></div>
       <div><strong>Wersja z serwera</strong><time dateTime={konflikt.zdalny.updatedAt}>{prezentacja.czasZdalny}</time></div>
     </div>
+    {konflikt.grupaFz && <p>Wybór dotyczy całej grupy powiązanych zmian ({konflikt.grupaFz.length}). Po wyborze ponów synchronizację.</p>}
     <h5>Różniące się pola</h5>
     {prezentacja.roznice.length > 0 ? <div className="konflikt-synchronizacji__tabela"><table>
       <thead><tr><th>Pole</th><th>To urządzenie</th><th>Serwer</th></tr></thead>

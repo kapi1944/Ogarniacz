@@ -1,3 +1,4 @@
+import { TABELE_FZ } from '../../server/wspolne/modelePulZobowiazan.ts'
 import { nasluchujZmianDanych } from '../data/ZdarzeniaDanych'
 import { RepozytoriumZdalneHttp } from '../data/RepozytoriumZdalneHttp'
 import type { RepozytoriumZdalne } from '../data/DostawcaSynchronizacji'
@@ -64,7 +65,7 @@ export function inicjalizujSynchronizacjeAplikacji(): Promise<() => void> {
     let opoznienie: ReturnType<typeof setTimeout> | undefined
     const uruchomBezBlokowania = () => { void synchronizujTeraz().catch(() => undefined) }
     const poZmianie = nasluchujZmianDanych((tabela) => {
-      if (!nazwyTabelSynchronizowanych.includes(tabela as typeof nazwyTabelSynchronizowanych[number])) return
+      if (!nazwyTabelSynchronizowanych.includes(tabela as typeof nazwyTabelSynchronizowanych[number]) && !(TABELE_FZ as readonly string[]).includes(tabela)) return
       void oznaczOczekujacaSynchronizacje()
       if (opoznienie) clearTimeout(opoznienie)
       opoznienie = setTimeout(uruchomBezBlokowania, OPOZNIENIE_PO_ZMIANIE_MS)

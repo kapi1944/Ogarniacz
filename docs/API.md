@@ -32,7 +32,8 @@
 - Nie aktywuj żadnych kosztów bez zgody użytkownika.
 
 ## Własne API synchronizacji (`/api/sync/changes`)
-- Lista przyjmowanych tabel: `server/wspolne/tabeleSynchronizacji.ts`. Nowa tabela synchronizowana = wpis w tym pliku + test parytetu `src/services/ParytetTabelSynchronizacji.test.ts`.
+- Listę zwykłych tabel określa `server/wspolne/tabeleSynchronizacji.ts`. Po dodaniu tabeli sprawdź parytet w `src/services/ParytetTabelSynchronizacji.test.ts`.
+- [Pule i zobowiązania](SYNC_ARCHITECTURE.md#pule-i-zobowiązania-fz-7) mają osobny zakres `TABELE_TRANSPORTU_FZ` w `server/wspolne/SynchronizacjaFz.ts`. Wymagają wersji 1 i potwierdzenia grupy w tym samym API.
 - `400` z `kod: 'zmiana_odrzucona'` zawiera `tabela`, `rekordId` i `powod` (`nieobslugiwana_tabela`, `niepoprawna_zmiana`, `niepoprawna_klasyfikacja`), nigdy treść rekordu.
 - Paczka z `obslugujeOdrzucone: true` dostaje `200 { zapisano, pominiete, odrzucone }`; poprawne zmiany są zapisane. Finanse wspólne i FZ pozostają „wszystko albo nic”.
 - Kontrakt i zachowanie klienta: [SYNC_ARCHITECTURE.md](SYNC_ARCHITECTURE.md#lista-tabel-i-odrzucone-zmiany).

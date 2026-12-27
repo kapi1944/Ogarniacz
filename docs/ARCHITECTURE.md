@@ -94,7 +94,7 @@ src/
 
 Baza bazowa nazywa się `ogarniacz-v1`; aktywne profile mogą korzystać z odrębnych baz zarządzanych przez `ProfileLokalne.ts` i rejestr `ogarniacz-profile`. Aktualny schemat to **21** (`WERSJA_SCHEMATU_BAZY` w `BazaOgarniacza.ts`); wcześniejsze wersje są historią migracji, a nie bieżącą specyfikacją. Nie podnoś wersji bez zmiany wymagającej migracji.
 
-Encje domenowe mają `id`, `createdAt`, `updatedAt` i opcjonalny `usunietoAt`. Repozytorium wykonuje soft-delete, pozostawiając znacznik dla synchronizacji. Nie utożsamiaj wszystkich tabel z encjami synchronizowanymi: listę wyjątków określa `KolejkaSynchronizacji.ts`, a transport Pul i Zobowiązań ma blokadę w `OchronaTransportuFz.ts`.
+Encje domenowe mają `id`, `createdAt`, `updatedAt` i opcjonalny `usunietoAt`. Repozytorium wykonuje soft-delete, pozostawiając znacznik dla synchronizacji. Nie utożsamiaj wszystkich tabel z encjami synchronizowanymi: listę wyjątków określa `KolejkaSynchronizacji.ts`, a `OchronaTransportuFz.ts` wyłącza Pule i Zobowiązania ze zwykłych paczek. `SyncEngine` przekazuje ich obsługę do `src/services/SynchronizacjaFz.ts` po potwierdzeniu wersji protokołu przez serwer.
 
 ## Rejestr 2.0 — guardraile i Definition of Done
 

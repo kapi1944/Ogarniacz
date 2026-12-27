@@ -91,3 +91,17 @@ W prostym języku:
 Urządzenie pozostające offline może nadal mieć wcześniej pobraną lokalną kopię — cofnięcie dostępu nie jest zdalnym kasowaniem pamięci urządzenia. Po odzyskaniu sieci serwer nie zwróci już danych ani nie przyjmie kolejnych zmian cofniętego Edytora.
 
 Klient nie wymaga sekretów w konfiguracji; uwierzytelnienie zapewnia sesja. Web/PWA na własnym HTTPS nie wymaga `VITE_SYNC_API_URL`, natomiast APK zachowuje jawny adres w konfiguracji natywnej. Dane `Blob` korzystają z istniejącego kodowania transportowego backupu. Historia i pamięć Echo oraz lokalne tabele sterujące synchronizacją nie są wysyłane.
+
+## Pule i zobowiązania (FZ-7)
+
+Właściciel żąda pełnego obrazu przez `GET /api/sync/changes?od=…&finanseWspolne=1&finansePuleZobowiazania=1`. Odpowiedź zawiera możliwości `finansePuleZobowiazania` i `obrazFz` z identyfikatorem, licznikami per tabela, grupami i zmianami. Obraz zawiera pełne rewizje, usunięcia, chronione dokumenty i ustawienia z regułą. Przypomnienia FZ pozostają lokalne. Starszy klient otrzymuje zwykłe ustawienia bez reguły i oddzielny obraz F7 bez aktywowanych Pul. Starszy serwer nie dostaje danych FZ. Urządzenie zachowuje kolejkę i wskazuje lokalny zakres.
+
+Klient porównuje historie i sprawdza powiązania, ceny, płatności i stan partii. Przez istniejący POST wysyła powiązane dane wraz z `grupyOperacji` i wersją możliwości, bez częściowego przyjmowania zmian. Serwer sprawdza skład na podstawie historii, łączy zapisane rekordy z paczką i zatwierdza w jednej transakcji SQLite. Zwraca `potwierdzenieFz` z grupami oraz listą wersji i identyfikatorów kolejki. Powtórzenie identycznej treści nie zwiększa wersji w SQLite. Brak lub niezgodność potwierdzenia zachowuje kolejkę. Limit paczki i całego obrazu wynosi 20 MiB. Nie ma stronicowania ani obcinania historii.
+
+Przed zapisem w Dexie klient ponownie sprawdza stan lokalny. Pełne wersje rozbieżnych edycji pozostają do wyboru w Ustawieniach. Rozstrzygnięcie finansowe tworzy rewizję z oboma wariantami i wymaga ponownej synchronizacji. Niezależne spłaty pozostają osobnymi faktami. Przy sprzedaży ponad zapas sprawdź rzeczywiste przyjęcia i wydania. Wprowadź uzasadnioną korektę zakupu, jeśli przyjęcie było błędne. Przy nadmiernych umorzeniach można wycofać błędny wpis w historii długu. Dopiero spójny wynik kolejnej synchronizacji odblokowuje wyliczenia.
+
+Test `npm test -- testy/SynchronizacjaFz.test.ts` używa dwóch baz klientów oraz serwera HTTP i SQLite w pamięci. Przed aktualizacją urządzeń sprawdź zgodny backend na profilu testowym. Podczas aktualizacji zachowaj dane aplikacji, profil i adres serwera. Na pierwszym urządzeniu sprawdź wysłanie wcześniejszych wpisów, a na drugim zgodność historii, salda i zapasu. Po ponownej synchronizacji liczba płatności musi pozostać taka sama.
+
+### Lokalna próba aktualizacji FZ-7
+
+W dwóch odizolowanych profilach Edge na syntetycznym koncie wykonano próbę z rzeczywistym IndexedDB i lokalnym serwerem HTTP z SQLite w pamięci. Pierwszy profil zapisał zakup na kodzie `a4f97e5`. Po zmianie kodu przy zachowaniu tego samego adresu i bazy klient odczytał te same trzy identyfikatory kolejki, wysłał wpisy i otrzymał potwierdzenie. Drugi profil pobrał trzy rekordy. Oba widoki wyświetliły saldo −12,34 PLN, a odczyt magazynu wskazał 3 sztuki. Próba nie obejmowała fizycznych telefonów ani Raspberry Pi.

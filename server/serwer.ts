@@ -9,7 +9,8 @@ import { BladModeluEcho, odczytajZadanieModeluEcho, utworzObslugeModeluEcho, typ
 import { czyDozwolonaTabela, obsluzKonta, pobierzKontekstDostepu, sprawdzCsrf } from './konta.ts'
 import { utworzAktualizacjeRpi, type AktualizacjeRpi } from './aktualizacje-rpi.ts'
 import { utworzDostawceSmartHome, type DostawcaSmartHome } from './smart-home.ts'
-import { BladZmianySynchronizacji, odczytajPaczkeSynchronizacji, pobierzInstallationIdZNaglowka, pobierzZmianySynchronizacji, zapewnijProfilSynchronizacji, zapiszZmianySynchronizacji } from './synchronizacja.ts'
+import { BladObrazuFz, MOZLIWOSCI_FZ, potwierdzenieFz } from './wspolne/SynchronizacjaFz.ts'
+import { pobierzObrazFz, BladZmianySynchronizacji, odczytajPaczkeSynchronizacji, pobierzInstallationIdZNaglowka, pobierzZmianySynchronizacji, zapewnijProfilSynchronizacji, zapiszZmianySynchronizacji } from './synchronizacja.ts'
 import { czyTabelaFinansowa, TABELE_FINANSOW_WSPOLNYCH } from './wspolne/SynchronizacjaFinansow.ts'
 
 const METODY_SYNCHRONIZACJI = 'GET, POST, PUT, OPTIONS'
@@ -243,11 +244,15 @@ export function utworzSerwer(
           const od = new URL(zadanie.url, 'http://localhost').searchParams.get('od') ?? ''
           const synchronizowanoDo = new Date().toISOString()
           const finanse = new URL(zadanie.url, 'http://localhost').searchParams.get('finanseWspolne') === '1'
-          const zwykle = pobierzZmianySynchronizacji(baza, kontekst.wlascicielId, od).filter((zmiana) => !czyTabelaFinansowa(zmiana.tabela))
+          const fz = finanse && kontekst.rola === 'wlasciciel' && kontekst.uzytkownikId === kontekst.wlascicielId
+            && new URL(zadanie.url, 'http://localhost').searchParams.get('finansePuleZobowiazania') === '1'
+          const obrazFz = fz ? pobierzObrazFz(baza, kontekst.wlascicielId) : undefined
+          const maRegule = obrazFz?.liczniki.ustawienia
+          const zwykle = pobierzZmianySynchronizacji(baza, kontekst.wlascicielId, od).filter((zmiana) => !czyTabelaFinansowa(zmiana.tabela) && !(maRegule && zmiana.tabela === 'ustawienia'))
           const finansowe = finanse ? pobierzZmianySynchronizacji(baza, kontekst.wlascicielId, '1970-01-01T00:00:00.000Z', true) : []
           const zmiany = [...zwykle, ...finansowe]
             .filter((zmiana) => czyDozwolonaTabela(baza, kontekst, zmiana.tabela, 'odczyt', zmiana.rekord))
-          odpowiedzJson(odpowiedz, 200, { zmiany, synchronizowanoDo, obslugiwaneTabeleFinansowe: TABELE_FINANSOW_WSPOLNYCH, liczbaRekordowFinansowych: zmiany.filter((zmiana) => czyTabelaFinansowa(zmiana.tabela)).length })
+          odpowiedzJson(odpowiedz, 200, { ...(fz ? { finansePuleZobowiazania: MOZLIWOSCI_FZ, obrazFz } : {}), zmiany, synchronizowanoDo, obslugiwaneTabeleFinansowe: TABELE_FINANSOW_WSPOLNYCH, liczbaRekordowFinansowych: zmiany.filter((zmiana) => czyTabelaFinansowa(zmiana.tabela)).length })
           return
         }
         if (zadanie.method === 'POST' && zadanie.url === '/api/sync/changes') {
@@ -258,6 +263,10 @@ export function utworzSerwer(
             return
           }
           if (paczka.installationId !== installationId) throw new Error('Niezgodny installationId.')
+          if (paczka.finansePuleZobowiazania && (aktualny.rola !== 'wlasciciel' || aktualny.uzytkownikId !== aktualny.wlascicielId)) {
+            odpowiedzJson(odpowiedz, 403, { error: 'Wymagany właściciel profilu.' })
+            return
+          }
           const pominiete = paczka.zmiany.filter((zmiana) => zmiana.tabela === 'wpisyTerapii')
             .map((zmiana) => ({ tabela: zmiana.tabela, rekordId: zmiana.rekord.id, zmianaId: zmiana.zmianaId, powod: 'tabela_lokalna' }))
           paczka.zmiany = paczka.zmiany.filter((zmiana) => zmiana.tabela !== 'wpisyTerapii')
@@ -278,7 +287,7 @@ export function utworzSerwer(
             odpowiedzJson(odpowiedz, 200, { zapisano, pominiete, odrzucone: paczka.odrzucone })
             return
           }
-          odpowiedzJson(odpowiedz, 200, { zapisano, pominiete })
+          odpowiedzJson(odpowiedz, 200, { zapisano, pominiete, ...(paczka.finansePuleZobowiazania ? { potwierdzenieFz: potwierdzenieFz(paczka.zmiany) } : {}) })
           return
         }
         odpowiedzJson(odpowiedz, 404, { error: 'Nie znaleziono zasobu synchronizacji.' })
@@ -286,6 +295,8 @@ export function utworzSerwer(
         const konflikt = blad instanceof Error && blad.message.startsWith('KONFLIKT_SYNC:')
         if (konflikt) {
           odpowiedzJson(odpowiedz, 409, { error: 'Serwer wykrył nowszą wersję rekordu. Pobierz zmiany i rozstrzygnij konflikt.' })
+        } else if (blad instanceof BladObrazuFz) {
+          odpowiedzJson(odpowiedz, 422, { kod: 'niekompletne_fz', error: blad.message })
         } else if (blad instanceof BladZmianySynchronizacji) {
           // Log zawiera wyłącznie tabelę, ID rekordu i powód — nigdy treść rekordu.
           console.error(`[sync] 400 zmiana_odrzucona tabela=${blad.tabela ?? '-'} rekordId=${blad.rekordId ?? '-'} powod=${blad.powod}`)

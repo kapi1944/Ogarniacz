@@ -2,7 +2,25 @@
 .pule-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
 .pule-filtry { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
 .pule :is(.przycisk, summary, input, select), .pule-formularz :is(.przycisk, .przycisk-ikona, input, select) { min-height: 44px; }
-.pule > a, .pule-lista h2 a { display: inline-flex; align-items: center; min-height: 44px; }
+.pule-przeglad, .pule-przeglad .pule-lista { gap: 8px; }
+.pule-przeglad__pasek { position: relative; font-size: .88rem; }
+.pule-przeglad__pasek a { position: absolute; display: flex; align-items: center; min-height: 44px; }
+.pule-przeglad__pasek summary { width: fit-content; margin-left: auto; line-height: 44px; cursor: pointer; color: var(--tekst-2); }
+.pule-przeglad .naglowek-widoku { flex-direction: row; align-items: center; gap: 8px; }
+.pule-przeglad .naglowek-widoku__akcje { width: auto; }
+.pule-przeglad .pule-filtry { grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 35%); gap: 8px; }
+.pule-lista .pule-kafelek { position: relative; padding: 10px 12px; line-height: 1.35; }
+.pule-kafelek__naglowek { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.pule-kafelek h2 { margin: 0; font-size: 1rem; }
+.pule-kafelek a { text-decoration: none; }
+.pule-kafelek a::after { content: ''; position: absolute; inset: 0; border-radius: var(--promien-karty); }
+.pule-kafelek a:focus-visible::after { outline: 2px solid var(--akcent); }
+.pule-kafelek:hover { border-color: var(--akcent); }
+.pule-kafelek strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pule-kafelek__opis { margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .82rem; color: var(--tekst-2); }
+.pule-kafelek__cel { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.pule-kafelek__cel progress { flex: 1; min-width: 32px; width: 0; height: 8px; accent-color: var(--akcent); }
+.pule > a { display: inline-flex; align-items: center; min-height: 44px; }
 .pule-formularz, .pule-formularz fieldset { display: grid; gap: 16px; min-width: 0; }
 .pule-formularz fieldset { border: 0; padding: 0; margin: 0; }
 .pule .pole, .pule-formularz .pole { min-width: 0; }

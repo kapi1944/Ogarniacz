@@ -1,3 +1,4 @@
+import { KONFLIKT_ZAPASU } from '../../services/SynchronizacjaFz'
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Karta, Komunikat, Modal, ModalPotwierdzenia } from '../../components/Interfejs'
@@ -57,7 +58,7 @@ export default function WidokZakupowPuli({ pula, edycja }: { pula: WspolnaKasa; 
           <h4>Korekty i storna</h4>{!zakup.korekty.length && <p>Brak korekt.</p>}{zakup.korekty.map((korekta) => <div key={korekta.id}><p>{nazwyKorekt[korekta.rodzaj]} · {dataDoWyswietlenia(korekta.dataOperacji)} · {korekta.uzasadnienie}{korekta.usunietoAt && ' · Stornowana'}</p>{korekta.pozycje.map((pozycja) => <p key={pozycja.partiaId}>{zakup.partie.find((partia) => partia.id === pozycja.partiaId)?.nazwaProduktu}: {pozycja.zmianaSztuk} szt. · {kwota(pozycja.zmianaKosztuGrosze ?? 0)}</p>)}{edycja && !ograniczenie && !korekta.usunietoAt && <button className="przycisk" onClick={() => ustawStorno({ zakup, korektaId: korekta.id })}>Stornuj korektę: {korekta.uzasadnienie}</button>}</div>)}
           <details><summary>Historia zmian zakupu ({zakup.historiaWersji.length})</summary>{zakup.historiaWersji.map((wersja) => <p key={wersja.rewizja}>Rewizja {wersja.rewizja} · {new Date(wersja.znacznikCzasu).toLocaleString('pl-PL')} · Korekty: {Array.isArray(wersja.po.korekty) ? wersja.po.korekty.length : 0}</p>)}</details>
         </details>
-        {edycja && !ograniczenie && !zakup.korekty.some((korekta) => korekta.rodzaj === 'anulowanie' && !korekta.usunietoAt) && <button className="przycisk" onClick={() => ustawKorygowany(zakup)}>Korekta zakupu: {zakup.nazwa}</button>}
+        {edycja && (!ograniczenie || ograniczenie === KONFLIKT_ZAPASU) && !zakup.korekty.some((korekta) => korekta.rodzaj === 'anulowanie' && !korekta.usunietoAt) && <button className="przycisk" onClick={() => ustawKorygowany(zakup)}>Korekta zakupu: {zakup.nazwa}</button>}
       </article>)}
     </Karta>
     {nowy && <FormularzZakupuPuli pula={pula} zakupy={zakupy} zamknij={() => ustawNowy(false)} zapisano={zapisano} />}

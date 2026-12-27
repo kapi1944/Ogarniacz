@@ -1,6 +1,9 @@
 import type { OperacjaZobowiazania, Zobowiazanie } from './modelePulZobowiazan.ts'
 import { normalizujKwote } from './kwoty.ts'
 
+export class BrakSztukPartii extends Error {}
+export class NadmierneUmorzenie extends Error {}
+
 export function cenaJednostkowaZCalkowitej(cenaCalkowitaGrosze: number, liczbaSztuk: number) {
   if (!Number.isSafeInteger(cenaCalkowitaGrosze) || cenaCalkowitaGrosze < 0 || !Number.isSafeInteger(liczbaSztuk) || liczbaSztuk < 1) throw new Error('Niepoprawna cena lub ilość.')
   let dzielnik = BigInt(cenaCalkowitaGrosze), reszta = BigInt(liczbaSztuk)
@@ -64,7 +67,7 @@ export function obliczZobowiazanie(zobowiazanie: Zobowiazanie, operacje: readonl
   const przedUmorzeniem = sumaGroszy([zobowiazanie.kwotaPoczatkowaGrosze, suma('korekta_kwoty'), -splaty, zwroty])
   let saldo = zobowiazanie.kwotaPoczatkowaGrosze
   for (const operacja of [...aktywne].sort((pierwsza, druga) => porownaj(pierwsza.dataOperacji, druga.dataOperacji) || porownaj(pierwsza.id, druga.id))) {
-    if (operacja.rodzaj === 'umorzenie' && operacja.kwotaGrosze > saldo) throw new Error('Umorzenie przekracza dodatnią pozostałą kwotę.')
+    if (operacja.rodzaj === 'umorzenie' && operacja.kwotaGrosze > saldo) throw new NadmierneUmorzenie('Umorzenie przekracza dodatnią pozostałą kwotę.')
     saldo = sumaGroszy([saldo, operacja.kwotaGrosze * (operacja.rodzaj === 'splata' || operacja.rodzaj === 'umorzenie' ? -1 : 1)])
   }
   const pozostaloGrosze = sumaGroszy([przedUmorzeniem, -umorzenia])
@@ -121,7 +124,7 @@ export function obliczStanPartii(kosztGrosze: number, liczbaSztuk: number, zdarz
     const wynik: Zakres[] = []
     while (ile > 0) {
       const indeks = odKonca ? zakresy.length - 1 : 0, zakres = zakresy[indeks]
-      if (!zakres) throw new Error('Niedostępne sztuki lub zwrot przekraczający wydanie.')
+      if (!zakres) throw new BrakSztukPartii('Niedostępne sztuki lub zwrot przekraczający wydanie.')
       const pobrano = Math.min(ile, zakres.ile)
       wynik.push({ od: odKonca ? zakres.od + zakres.ile - pobrano : zakres.od, ile: pobrano })
       if (!odKonca) zakres.od += pobrano
