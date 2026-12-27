@@ -1,3 +1,5 @@
+import { KONFLIKT_UMORZENIA } from '../../services/SynchronizacjaFz'
+import { baza } from '../../data/BazaOgarniacza'
 import { useState } from 'react'
 import { CalendarPlus } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -38,7 +40,8 @@ function useDaneDlugow(proba: number) {
 }
 
 function InformacjaLokalna() {
-  return <p className="dlugi-podpowiedz">Długi są zapisywane lokalnie na tym urządzeniu; synchronizacja między urządzeniami pojawi się w kolejnym etapie. Rób <Link to="/ustawienia">backup w Ustawieniach</Link>.</p>
+  const stan = useLiveQuery(() => baza.tabela('stanSynchronizacji').get('glowny'), [])
+  return <p className="dlugi-podpowiedz">{stan?.ograniczenieFz || 'Długi są zapisywane lokalnie na tym urządzeniu. Po włączeniu synchronizacji wpisy czekają na potwierdzenie serwera.'} Rób <Link to="/ustawienia">backup w Ustawieniach</Link>.</p>
 }
 
 function Sumy({ sumy }: { sumy: SumaWaluty[] }) {
@@ -221,7 +224,7 @@ function SzczegolyDlugu({ id }: { id: string }) {
       {!operacje.length ? <p>Brak operacji. {edycja ? 'Zapisz pierwszą spłatę, gdy pieniądze wpłyną.' : ''}</p> : <ol className="dlugi-historia">{operacje.map((operacja) => {
         const cofnieta = widok.nieaktywneIds.includes(operacja.id)
         const cel = operacja.operacjaKorygowanaId ? operacje.find((element) => element.id === operacja.operacjaKorygowanaId) : undefined
-        const moznaCofnac = edycja && !cofnieta && operacja.rodzaj !== 'storno' && operacja.rolaZapisu !== 'korekta_sprzedazy'
+        const moznaCofnac = (edycja || wynik.dane?.ograniczenie === KONFLIKT_UMORZENIA && operacja.rodzaj === 'umorzenie' && czyDostepFinansowWspolnych('edycja')) && !cofnieta && operacja.rodzaj !== 'storno' && operacja.rolaZapisu !== 'korekta_sprzedazy'
         return <li key={operacja.id} className={cofnieta ? 'dlugi-historia__cofnieta' : ''}>
           <div className="dlugi-historia__wiersz">
             <span><strong>{opisOperacji(operacja, dlug)}</strong><small>{dataDoWyswietlenia(operacja.dataOperacji)}{cofnieta ? ' · cofnięta' : ''}{cel ? ` · dotyczy: ${RODZAJE_OPERACJI[cel.rodzaj].toLowerCase()} ${kwotaDoWyswietlenia(Math.abs(cel.kwotaGrosze), cel.waluta)} z ${dataDoWyswietlenia(cel.dataOperacji)}` : ''}</small></span>

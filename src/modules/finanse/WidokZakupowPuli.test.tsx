@@ -81,7 +81,7 @@ it('koryguje koszt, pokazuje historię i stornuje korektę bez powtórnej płatn
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect((await zakupy.pobierzZakupyPuli(pulaId)).wynik?.wartoscZapasuGrosze).toBe(1000)
   expect(await baza.tabela('operacjeKas').count()).toBe(1)
-  expect(screen.queryByRole('button', { name: 'Popraw operację: Pierwsza dostawa' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Edytuj datę i dane operacji: Pierwsza dostawa' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Usuń błędną operację' })).not.toBeInTheDocument()
 })
 

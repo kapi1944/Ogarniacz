@@ -639,6 +639,10 @@ export interface StanSynchronizacji extends EncjaBazowa {
   finanseWspolneZmigrowane?: boolean
   ograniczenieFinansowWspolnych?: string
   finanseWspolneNiekompletne?: boolean
+  ograniczenieFz?: string
+  niekompletneFz?: boolean
+  konfliktyZapasowFz?: string[]
+  konfliktUmorzeniaFz?: boolean
 }
 
 export interface ZmianaKolejkiSynchronizacji extends EncjaBazowa {
@@ -661,6 +665,7 @@ export interface KonfliktSynchronizacji extends EncjaBazowa {
   wykrytoAt: string
   lokalnaInstallationId?: string
   zdalnaInstallationId?: string
+  grupaFz?: string[]
 }
 
 export type MotywAplikacji = 'jasny' | 'ciemny' | 'systemowy'

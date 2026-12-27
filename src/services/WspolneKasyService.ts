@@ -1,3 +1,5 @@
+import { dzisiajIso } from '../domain/fabryki'
+import { schematPuli } from '../../server/wspolne/modelePulZobowiazan.ts'
 import { z } from 'zod'
 import { TABELE_OBRAZU_FZ, stanFinansowy, type ObrazFz } from '../../server/wspolne/WalidacjaPulZobowiazan.ts'
 import { obliczProjekcjePuli } from '../../server/wspolne/ProjekcjePul.ts'
@@ -6,6 +8,7 @@ import { zapiszGrupeFinansowa, type PolecenieGrupyFinansowej } from './ZapisFina
 import { baza } from '../data/BazaOgarniacza'
 import type { OperacjaKasy, WspolnaKasa } from '../domain/modeleFinansowWspolnych'
 import { groszeNaKwote } from './ObliczeniaFinansowWspolnych'
+import { sprawdzKompletnoscFz, KONFLIKT_ZAPASU } from './SynchronizacjaFz'
 import { sprawdzKompletnoscFinansow } from './SyncEngine'
 import { daneBiznesowe, wymagajRekordu, wTransakcjiFinansowej, zapiszRekordFinansowy, powiadomOZapisieFinansowym, schematDanychKasy, schematDanychOperacji, type PolecenieZapisuFinansowego } from './ZapisFinansowWspolnych'
 
@@ -103,7 +106,12 @@ export async function pobierzSaldoKasy(id: string): Promise<number> {
   })
 }
 
+export function dataUtworzeniaPuli(kasa: WspolnaKasa) {
+  return kasa.pula?.dataUtworzenia ?? dzisiajIso(new Date(kasa.createdAt))
+}
+
 const schematDanychPuli = z.object({
+  dataUtworzenia: schematPuli.shape.dataUtworzenia,
   nazwa: z.string().trim().min(1, 'Wpisz nazwę Puli.'), opis: z.string().trim(),
   waluta: z.string().default('PLN'), rodzaj: z.enum(['finansowa', 'zakupowa']).optional(), celGrosze: z.number().int().safe().positive('Cel musi być dodatni.').optional(),
 }).strict()
@@ -134,7 +142,7 @@ export async function utworzPuleFinansowa(id: string, dane: DanePuliFinansowej, 
   const poprawne = schematDanychPuli.parse(dane)
   await zapiszZmianePuli('wspolneKasy', id, {
     nazwa: poprawne.nazwa, opis: poprawne.opis, waluta: poprawne.waluta, ikona: '', kolor: '', status: 'aktywna', saldoPoczatkoweGrosze: 0,
-    pula: { wersja: 1, rodzaj: poprawne.rodzaj ?? 'finansowa', ...(poprawne.celGrosze === undefined ? {} : { celGrosze: poprawne.celGrosze }) },
+    pula: { wersja: 1, rodzaj: poprawne.rodzaj ?? 'finansowa', ...(poprawne.dataUtworzenia && { dataUtworzenia: poprawne.dataUtworzenia }), ...(poprawne.celGrosze === undefined ? {} : { celGrosze: poprawne.celGrosze }) },
   }, 'utworzenie', polecenie)
 }
 
@@ -144,10 +152,11 @@ export async function edytujPuleFinansowa(id: string, dane: DanePuliFinansowej, 
     const pula = wymagajPuliFinansowej(await baza.tabela('wspolneKasy').get(id))
     const poprzedniaProba = pula.historiaWersji?.find((wersja) => wersja.idZapisu === polecenie.idZapisu)
     if (!poprzedniaProba) wymagajAktywnejKasy(pula)
-    const rodzajPrzed = (poprzedniaProba?.przed?.pula as WspolnaKasa['pula'])?.rodzaj ?? pula.pula!.rodzaj
+    const przed = (poprzedniaProba?.przed?.pula as WspolnaKasa['pula']) ?? pula.pula!
+    const dataUtworzenia = poprawne.dataUtworzenia ?? przed.dataUtworzenia
     await zapiszZmianePuli('wspolneKasy', id, {
       ...(poprzedniaProba?.przed ?? stanFinansowy(pula)), nazwa: poprawne.nazwa, opis: poprawne.opis, waluta: poprawne.waluta,
-      pula: { wersja: 1, rodzaj: poprawne.rodzaj ?? rodzajPrzed, ...(poprawne.celGrosze === undefined ? {} : { celGrosze: poprawne.celGrosze }) },
+      pula: { wersja: 1, rodzaj: poprawne.rodzaj ?? przed.rodzaj, ...(dataUtworzenia && { dataUtworzenia }), ...(poprawne.celGrosze === undefined ? {} : { celGrosze: poprawne.celGrosze }) },
     }, 'aktualizacja', polecenie)
   })
 }
@@ -210,7 +219,9 @@ export async function listaPodsumowanPul() {
     let ograniczenie = ''
     try { await sprawdzKompletnoscFinansow() } catch (blad) { ograniczenie = (blad as Error).message }
     const obraz = await obrazPul()
-    return obraz.wspolneKasy.filter((kasa) => !kasa.usunietoAt && kasa.pula?.wersja === 1).map((pula) => podsumujPule(pula, obraz, ograniczenie)).sort((pierwsza, druga) => druga.ostatniaAktywnosc.localeCompare(pierwsza.ostatniaAktywnosc) || pierwsza.pula.id.localeCompare(druga.pula.id))
+    const zapasy = (await baza.tabela('stanSynchronizacji').get('glowny'))?.konfliktyZapasowFz
+    try { await sprawdzKompletnoscFz(null) } catch (blad) { ograniczenie ||= (blad as Error).message }
+    return obraz.wspolneKasy.filter((kasa) => !kasa.usunietoAt && kasa.pula?.wersja === 1).map((pula) => podsumujPule(pula, obraz, ograniczenie || (zapasy?.includes(pula.id) ? KONFLIKT_ZAPASU : ''))).sort((pierwsza, druga) => druga.ostatniaAktywnosc.localeCompare(pierwsza.ostatniaAktywnosc) || pierwsza.pula.id.localeCompare(druga.pula.id))
   })
 }
 
@@ -219,6 +230,7 @@ export async function pobierzWidokPuli(id: string) {
     const pula = wymagajPuliFinansowej(await baza.tabela('wspolneKasy').get(id))
     let ograniczenie = ''
     try { await sprawdzKompletnoscFinansow() } catch (blad) { ograniczenie = (blad as Error).message }
+    try { await sprawdzKompletnoscFz(pula.id) } catch (blad) { ograniczenie ||= (blad as Error).message }
     return podsumujPule(pula, await obrazPul(), ograniczenie)
   })
 }

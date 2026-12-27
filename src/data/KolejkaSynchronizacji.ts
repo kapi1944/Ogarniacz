@@ -104,7 +104,6 @@ export async function dodajDoKolejkiSynchronizacji(
     rekord: rekordDoSynchronizacji(tabela, rekord),
     bazowyUpdatedAt: czyTabelaFinansowWspolnych(tabela) && poprzedniaZmiana ? poprzedniaZmiana.bazowyUpdatedAt : poprzedniaZmiana?.bazowyUpdatedAt ?? poprzedni?.updatedAt,
     liczbaProb: 0,
-    ...(await czyWstrzymanyTransportFz(tabela, rekord) ? { ostatniBlad: 'FZ: dane lokalne, transport wstrzymany do FZ-7.' } : {}),
   })
 }
 

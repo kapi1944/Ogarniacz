@@ -36,6 +36,8 @@ export interface WynikSynchronizacji {
 
 export interface RepozytoriumZdalne {
   trwale?: boolean
+  pobierzObrazFz?(): ZmianaSynchronizacji[] | undefined
+  wyslijFz?(zmiany: ZmianaSynchronizacji[], od: string): Promise<void>
   pobierzObslugiwaneTabeleFinansowe?(): readonly string[]
   pobierzZmiany(od: string): Promise<ZmianaSynchronizacji[]>
   pobierzKursor?(): string | undefined

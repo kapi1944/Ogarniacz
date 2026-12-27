@@ -1,3 +1,5 @@
+import { BladObrazuFz, kluczFz } from '../../server/wspolne/SynchronizacjaFz.ts'
+import { synchronizujFz, rozstrzygnijFz } from './SynchronizacjaFz'
 import { czyRekordFz } from '../../server/wspolne/WalidacjaPulZobowiazan.ts'
 import { czyWstrzymanyTransportFz } from '../data/OchronaTransportuFz'
 import { TABELE_FZ } from '../../server/wspolne/modelePulZobowiazan.ts'
@@ -216,12 +218,12 @@ export async function pobierzKonfliktySynchronizacji(): Promise<KonfliktSynchron
   const sygnal = pobierzSygnalProfilu()
   const konflikty = await baza.tabela('konfliktySynchronizacji').orderBy('wykrytoAt').reverse().toArray()
   if (baza !== biezacaBaza || sygnal.aborted) throw new Error('Profil zmienił się podczas odczytu konfliktów.')
-  return konflikty.filter((konflikt) => !czyTabelaFinansowa(konflikt.tabela) || czyDostepFinansowWspolnych('odczyt'))
+  return konflikty.filter((konflikt) => (!konflikt.grupaFz && !czyTabelaFinansowa(konflikt.tabela)) || czyDostepFinansowWspolnych('odczyt'))
 }
 
 export async function sprawdzKompletnoscFinansow(): Promise<void> {
   if ((await baza.tabela('stanSynchronizacji').get('glowny'))?.finanseWspolneNiekompletne
-    || (await baza.tabela('konfliktySynchronizacji').toArray()).some((konflikt) => czyTabelaFinansowa(konflikt.tabela))) throw new Error(KOMUNIKAT_NIEPELNYCH_FINANSOW)
+    || (await baza.tabela('konfliktySynchronizacji').toArray()).some((konflikt) => !konflikt.grupaFz && czyTabelaFinansowa(konflikt.tabela))) throw new Error(KOMUNIKAT_NIEPELNYCH_FINANSOW)
 }
 
 export async function oznaczOczekujacaSynchronizacje(online = typeof navigator === 'undefined' || navigator.onLine): Promise<void> {
@@ -312,6 +314,13 @@ export class SyncEngine implements DostawcaSynchronizacji {
     const konflikt = await baza.tabela('konfliktySynchronizacji').get(id)
     sprawdzProfil()
     if (!konflikt) return
+    if (konflikt.grupaFz) {
+      if (rozstrzygniecie.typ === 'reczny') throw new Error('Wybierz całą wersję operacji FZ.')
+      await rozstrzygnijFz(konflikt, rozstrzygniecie.typ, sprawdzProfil)
+      sprawdzProfil()
+      await this.ustawStanPoKonfliktach()
+      return
+    }
     if (!nazwyTabelSynchronizowanych.includes(konflikt.tabela as NazwaTabeliSynchronizowanej)) throw new Error('Tabela lokalna nie podlega rozstrzyganiu konfliktów synchronizacji.')
     const tabela = konflikt.tabela as NazwaTabeliSynchronizowanej
     const finansowy = czyTabelaFinansowa(tabela)
@@ -428,13 +437,31 @@ export class SyncEngine implements DostawcaSynchronizacji {
       if (czyDostepFinansowWspolnych('odczyt')) for (const tabela of TABELE_FINANSOW_WSPOLNYCH) for (const rekord of await baza.tabela(tabela).toArray()) finansowePrzed.set(`${tabela}:${rekord.id}`, kanonicznyZapis(rekord))
       this.powiadomOEtapie('pobieranie')
       const installationId = this.installationId()
-      const [lokalne, wszystkieZdalne] = await Promise.all([
+      const [kolejkaZwykla, odpowiedzZdalna] = await Promise.all([
         pobierzLokalneZmiany(installationId),
         this.zPonowieniami(() => repozytoriumZdalne.pobierzZmiany(od)),
       ])
       this.sprawdzKontekst()
       if (!czyKontoZgodneZDanymiLokalnymi()) throw new Error('Konto zmieniło się podczas synchronizacji.')
-      walidujZmianyZdalne(wszystkieZdalne)
+      walidujZmianyZdalne(odpowiedzZdalna)
+      const obrazFz = repozytoriumZdalne.pobierzObrazFz?.()
+      let fz = { zakres: new Set<string>(), pobrane: 0, wyslane: 0, konflikty: 0 }
+      if (obrazFz && repozytoriumZdalne.wyslijFz) {
+        fz = await synchronizujFz(installationId, obrazFz, odpowiedzZdalna, (paczka) => {
+          this.powiadomOEtapie('wysylanie')
+          return this.zPonowieniami(() => {
+            this.sprawdzKontekst()
+            sprawdzDostepFinansowWspolnych('edycja')
+            return repozytoriumZdalne.wyslijFz!(paczka, od)
+          })
+        }, this.sprawdzKontekst)
+        this.sprawdzKontekst()
+        if (fz.wyslane) await this.zapiszStan({ ostatniPush: this.teraz() })
+      } else if (repozytoriumZdalne.pobierzObrazFz && czyDostepFinansowWspolnych('odczyt')) {
+        await this.zapiszStan({ ograniczenieFz: 'Serwer nie potwierdził obsługi Pul i zobowiązań. Widoczne są tylko dane lokalne.' })
+      }
+      const lokalne = kolejkaZwykla.filter((z) => !fz.zakres.has(kluczFz(z)))
+      const wszystkieZdalne = odpowiedzZdalna.filter((z) => !fz.zakres.has(kluczFz(z)))
       const obslugujeFinanse = TABELE_FINANSOW_WSPOLNYCH.every((tabela) => repozytoriumZdalne.pobierzObslugiwaneTabeleFinansowe?.().includes(tabela))
       if (wszystkieZdalne.some((zmiana) => czyTabelaFinansowa(zmiana.tabela))) {
         sprawdzDostepFinansowWspolnych('odczyt')
@@ -560,9 +587,10 @@ export class SyncEngine implements DostawcaSynchronizacji {
         ograniczenieFinansowWspolnych,
         ...(obslugujeFinanse ? { finanseWspolneNiekompletne: undefined } : {}),
       })
-      return { wyslane: doWyslania.length - liczbaOdrzuconych + klasyfikacje.length, pobrane: doPobrania.length, konflikty: konflikty.length, stan }
+      return { wyslane: fz.wyslane + doWyslania.length - liczbaOdrzuconych + klasyfikacje.length, pobrane: fz.pobrane + doPobrania.length, konflikty: fz.konflikty + konflikty.length, stan }
     } catch (blad) {
       this.sprawdzKontekst()
+      if (blad instanceof BladObrazuFz) await this.zapiszStan({ niekompletneFz: true, ograniczenieFz: blad.message })
       if (blad instanceof BladDanychFinansowych) await this.zapiszStan({ finanseWspolneNiekompletne: true })
       const kod = sklasyfikujBladSynchronizacji(blad)
       const komunikat = komunikatyBledowSynchronizacji[kod]
@@ -598,7 +626,7 @@ export class SyncEngine implements DostawcaSynchronizacji {
     const zmienione = new Set<NazwaTabeliSynchronizowanej>()
     for (const konflikt of await tabelaKonfliktow.toArray()) {
       const tabela = konflikt.tabela as NazwaTabeliSynchronizowanej
-      if (!nazwyTabelSynchronizowanych.includes(tabela) || czyTabelaFinansowa(tabela)) continue
+      if (konflikt.grupaFz || !nazwyTabelSynchronizowanych.includes(tabela) || czyTabelaFinansowa(tabela)) continue
       this.sprawdzKontekst()
       await baza.transaction('rw', [tabelaLokalna(tabela), tabelaKonfliktow, kolejka], async () => {
         this.sprawdzKontekst()
@@ -714,7 +742,7 @@ export class SyncEngine implements DostawcaSynchronizacji {
     const tabelaKonfliktow = baza.tabela('konfliktySynchronizacji')
     const kolejka = tabelaKolejki()
     const tabelaStanu = baza.tabela('stanSynchronizacji')
-    return baza.transaction('rw', [tabelaKonfliktow, kolejka, tabelaStanu, ...nazwyTabelSynchronizowanych.map(tabelaLokalna)], async () => {
+    return baza.transaction('rw', [tabelaKonfliktow, kolejka, tabelaStanu, ...TABELE_FZ.map((tabela) => baza.table(tabela)), ...nazwyTabelSynchronizowanych.map(tabelaLokalna)], async () => {
       const [liczbaKonfliktow, liczbaOczekujacych, zapisanyStan] = await Promise.all([
         tabelaKonfliktow.count(),
         policzZmianyDoSynchronizacji(),
@@ -727,7 +755,7 @@ export class SyncEngine implements DostawcaSynchronizacji {
         liczbaOczekujacych: 0,
         kolejkaZmigrowana: false,
       }
-      const stan = liczbaKonfliktow > 0
+      const stan = liczbaKonfliktow > 0 || obecny.konfliktyZapasowFz?.length || obecny.konfliktUmorzeniaFz
         ? 'konflikt'
         : liczbaOczekujacych > 0
           ? (this.czyOnline() ? 'oczekuje' : 'offline')
